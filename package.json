@@ -1,0 +1,10 @@
+{
+  "name": "diet-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "wahaw：记录每天吃了什么、体重多少。网页版和安卓版共用同一套界面。",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "build": "node build.js"
+  }
+}

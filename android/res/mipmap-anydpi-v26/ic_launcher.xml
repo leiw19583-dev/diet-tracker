@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 安卓 8.0 及以上的桌面图标：前景和底色分开，由系统按各家桌面的形状裁切。
+     前景和底色都由 scripts/make-icons.js 从 icons/source.png 生成。 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

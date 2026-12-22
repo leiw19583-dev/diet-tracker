@@ -1,0 +1,16 @@
+{
+  "name": "wahaw",
+  "short_name": "wahaw",
+  "description": "记录每天吃了什么、体重多少。数据只存在你自己的手机里。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E7E1FA",
+  "theme_color": "#E7E1FA",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

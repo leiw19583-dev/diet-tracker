@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 网页顶部的淡紫色，用作启动时的底色、状态栏和导航栏 -->
+    <color name="app_background">#E7E1FA</color>
+    <!-- Android 7.0–8.0 的导航栏：导航键是白色的，底色要深才看得清 -->
+    <color name="nav_bar_dark">#1E2A44</color>
+</resources>

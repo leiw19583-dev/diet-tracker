@@ -1,0 +1,8 @@
+# 文本文件统一用 LF：Windows 上克隆后不会因为换行符产生无谓的改动，
+# 重新打包出来的 dist/index.html 也和仓库里的一致
+* text=auto eol=lf
+
+# 二进制文件不做任何转换
+*.png binary
+*.apk binary
+*.jks binary

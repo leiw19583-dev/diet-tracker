@@ -1,0 +1,18 @@
+# 签名密钥：绝不能上传。发布更新的人请单独保管（见 android/README.md）
+android/keystore.jks
+android/keystore.txt
+android/keystore.jks.tmp
+
+# 系统和编辑器产生的文件
+.DS_Store
+Thumbs.db
+Desktop.ini
+node_modules/
+*.log
+
+# 临时文件
+*.tmp
+.tmp-*
+
+# dist/ 是有意提交的：里面是打包好的 app.apk 和网页版 index.html，方便直接下载。
+# 改了源码后运行 node android/build-apk.js 会同时更新这两个文件。

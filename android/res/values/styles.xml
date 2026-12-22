@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:statusBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <!-- Android 7.0–8.0 的导航键只能是白色，所以导航栏用深色；8.1 及以上在 values-v27 里改成浅色 -->
+        <item name="android:navigationBarColor">@color/nav_bar_dark</item>
+    </style>
+</resources>
