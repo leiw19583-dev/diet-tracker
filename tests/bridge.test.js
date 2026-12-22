@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const Core = require('../js/core.js');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js'];
+const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/dishes.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js'];
 const KEY = 'diet-tracker-v1';
 
 function fakeEl(id) {
@@ -360,7 +360,7 @@ test('有 App：叠了两层抽屉时，返回键一次只关一层', () => {
 test('页面按顺序引入桥：bridge.js 在 app.js 之前', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const order = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js']);
+  assert.deepEqual(order, ['js/core.js', 'js/foods.js', 'js/dishes.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js']);
 });
 
 // ---------- 有 App：联网取文本 ----------

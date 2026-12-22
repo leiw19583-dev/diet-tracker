@@ -49,6 +49,21 @@
     return Math.abs(h).toString(36);
   }
 
+  // 查询词和商品名是否相关：查询里的每个汉字都要出现在名字里；英文单词（至少 2 个字母）要整词出现。
+  // 比如搜「沙县鸡腿饭」，只有名字里带「沙」「县」「鸡」「腿」「饭」的才算，火腿肠、三明治就被滤掉了。
+  function isRelevant(name, query) {
+    var n = String(name || '').toLowerCase();
+    var q = String(query || '').toLowerCase();
+    if (!n || !q) return false;
+    var cjk = q.match(/[\u4e00-\u9fff]/g) || [];
+    var words = q.match(/[a-z]{2,}/g) || [];
+    if (!cjk.length && !words.length) return false;
+    var i;
+    for (i = 0; i < cjk.length; i++) if (n.indexOf(cjk[i]) === -1) return false;
+    for (i = 0; i < words.length; i++) if (n.indexOf(words[i]) === -1) return false;
+    return true;
+  }
+
   // 把搜索服务的返回变成能用的结果列表。丢掉没有名字、没有热量、热量离谱的；
   // 同名同品牌同热量的只留一条；最多 15 条。
   function parse(json) {
@@ -140,7 +155,7 @@
           return fetchText(buildUrl(text));
         })
         .then(function (body) {
-          var items = parse(JSON.parse(body));
+          var items = parse(JSON.parse(body)).filter(function (x) { return isRelevant(x.name, text); });
           cache[key] = { items: items, at: now() };
           saveCache();
           return { items: items, cached: false };
@@ -160,6 +175,7 @@
     MAX_RESULTS: MAX_RESULTS,
     buildUrl: buildUrl,
     parse: parse,
+    isRelevant: isRelevant,
     create: create,
   };
 });

@@ -14,6 +14,7 @@ var FILES = [
   './css/style.css',
   './js/core.js',
   './js/foods.js',
+  './js/dishes.js',
   './js/chains.js',
   './js/store.js',
   './js/chart.js',

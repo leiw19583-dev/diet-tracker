@@ -8,6 +8,7 @@
   var Chart = window.Chart;
   var Bridge = window.Bridge;
   var Chains = window.Chains;
+  var Dishes = window.Dishes;
   var Lookup = window.Lookup;
   var Photos = window.Photos;
   var esc = Core.esc;
@@ -766,15 +767,19 @@
           html += '<p class="online-tip">网上也没有「' + esc(q) + '」的数据。</p>';
         }
       }
-      // 都没找到、或者搜到的都不对：名字认得出类别就给一个按食物交换份估算的入口
-      var canEst = q.length >= 1 && !!Core.exchangeEstimate(q, 100);
+      // 都没找到、或者搜到的都不对：先按食材推算（菜名拆成常见食材），拆不出来再用食物交换份
+      var dishEst = q.length >= 1 ? Dishes.estimate(q) : null;
+      var canEst = !!dishEst || (q.length >= 1 && !!Core.exchangeEstimate(q, 100));
       var emptyAll = !hits.length && (!on || on.status !== 'loading') && !(on && on.items.length);
       if (emptyAll) {
         html += '<p class="empty">没有找到「' + esc(q) + '」。' + (canEst ? '' : '<br>可以点下面的「手动添加」。') + '</p>';
       }
       if (canEst) {
-        html += '<div class="est-box"><button type="button" class="btn-secondary" data-act="estimate" data-name="' + esc(q) + '">按食物交换份估算「' + esc(q) + '」的热量</button>' +
-          '<p class="hint">按《中国居民膳食指南（2022）》的食物交换份粗略估算，只是个大概。</p></div>';
+        html += '<div class="est-box"><button type="button" class="btn-secondary" data-act="estimate" data-name="' + esc(q) + '">' +
+          (dishEst ? '按食材推算「' + esc(q) + '」的热量' : '按食物交换份估算「' + esc(q) + '」的热量') + '</button>' +
+          '<p class="hint">' + (dishEst
+            ? '把菜名拆成常见食材，按常见一份的克数用食物库加总。只是个大概。'
+            : '按《中国居民膳食指南（2022）》的食物交换份粗略估算，只是个大概。') + '</p></div>';
       }
     }
     el.innerHTML = html;
@@ -966,14 +971,17 @@
   // ----- 按食物交换份估算 -----
 
   function openEstimate(name, meal, date) {
-    var st = { name: name, grams: '100' };
+    var dish = Dishes.estimate(name);
+    var st = { name: name, grams: dish ? String(dish.grams) : '100' };
     var m = mealDef(meal);
     pushSheet({
-      title: '按食物交换份估算',
+      title: dish ? '按食材推算' : '按食物交换份估算',
       ctx: { type: 'estimate', st: st, meal: meal, date: date },
       body: function () {
         return (
-          '<p class="hint" style="margin-top:0">按《中国居民膳食指南（2022）》配套的食物交换份粗略估算：每份约 90 千卡。只是个大概，差得多的话请手动改。</p>' +
+          '<p class="hint" style="margin-top:0">' + (dish
+            ? '把菜名拆成常见食材，按常见一份的克数用食物库加总。只是个大概，差得多的话请手动改。'
+            : '按《中国居民膳食指南（2022）》配套的食物交换份粗略估算：每份约 90 千卡。只是个大概，差得多的话请手动改。') + '</p>' +
           '<div class="portion-food"><div class="pf-name">' + esc(st.name) + '</div></div>' +
           field('份量', 'est-grams', st.grams, '克', 'decimal', { input: 'est-grams', attrs: ' min="1" max="5000" step="1"' }) +
           '<div class="portion-live" id="est-live" aria-live="polite"></div>' +
@@ -996,10 +1004,10 @@
       save.disabled = true;
       return;
     }
-    var r = Core.exchangeEstimate(st.name, g);
+    var r = Dishes.estimate(st.name, g) || Core.exchangeEstimate(st.name, g);
     if (!r) {
       live.className = 'portion-live invalid';
-      live.textContent = '「' + st.name + '」认不出属于哪类食物';
+      live.textContent = '「' + st.name + '」认不出是哪类食物';
       save.disabled = true;
       return;
     }
@@ -1015,12 +1023,12 @@
     var st = c.st;
     var g = Core.num(st.grams, NaN);
     if (!(g > 0 && g <= 5000)) return;
-    var r = Core.exchangeEstimate(st.name, g);
-    if (!r) { toast('认不出属于哪类食物'); return; }
+    var r = Dishes.estimate(st.name, g) || Core.exchangeEstimate(st.name, g);
+    if (!r) { toast('认不出是哪类食物'); return; }
     var e = store.addEntry(c.date, c.meal, { foodId: null, name: st.name, grams: g, kcal: r.kcal, p: 0, c: 0, f: 0 });
     if (!e) { toast('没能添加，请检查份量'); return; }
     var m = mealDef(c.meal);
-    toast('已添加到' + (m ? m.name : '') + '（按交换份估算）');
+    toast('已添加到' + (m ? m.name : '') + '（按食材估算）');
     closeSheets();
   }
 

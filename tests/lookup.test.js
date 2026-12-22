@@ -169,7 +169,7 @@ test('联网搜索：缓存最多 200 条，最旧的先丢', async () => {
   for (let i = 0; i < 205; i++) {
     t += 1;
     const r = await L.search('词' + i);
-    assert.ok(r.items.length > 0);
+    assert.equal(r.cached, false, '每个词第一次都是新查的');
   }
   const saved = JSON.parse(storage.getItem(Lookup.CACHE_KEY));
   assert.equal(Object.keys(saved).length, 200);
@@ -179,4 +179,28 @@ test('联网搜索：缓存最多 200 条，最旧的先丢', async () => {
   t += 8 * 24 * 3600 * 1000;
   const old = await L.search('词204');
   assert.equal(old.cached, false, '超过 7 天的缓存应重新联网');
+});
+
+test('联网搜索：只保留和查询相关的商品', () => {
+  // 查询里的每个汉字都要出现在名字里
+  assert.equal(Lookup.isRelevant('鲜鸡蛋', '鸡蛋'), true);
+  assert.equal(Lookup.isRelevant('黄油鸡蛋卷', '鸡蛋'), true);
+  assert.equal(Lookup.isRelevant('皮蛋', '鸡蛋'), false);
+  assert.equal(Lookup.isRelevant('鸡肉火腿肠58g', '沙县鸡腿饭'), false);
+  assert.equal(Lookup.isRelevant('新奥尔良鸡腿扒', '沙县鸡腿饭'), false);
+  // 英文按整词
+  assert.equal(Lookup.isRelevant('Vicks Immunity zzzs', 'zzz'), true);
+  assert.equal(Lookup.isRelevant('Topcare Zzz Sleep', 'egg'), false);
+  assert.equal(Lookup.isRelevant('大鸡蛋2个', '鸡蛋2个'), true, '数字不参与');
+});
+
+test('联网搜索：搜「沙县鸡腿饭」不会再返回火腿肠、三明治', async () => {
+  const L = Lookup.create({ fetchText: async () => JSON.stringify(fixture('off-jituifan.json')), storage: memoryStorage(), minGap: 0 });
+  const r = await L.search('沙县鸡腿饭');
+  assert.deepEqual(r.items, []);
+  const L2 = Lookup.create({ fetchText: async () => JSON.stringify(fixture('off-jidan.json')), storage: memoryStorage(), minGap: 0 });
+  const r2 = await L2.search('鸡蛋');
+  assert.ok(r2.items.length > 0);
+  for (const it of r2.items) assert.ok(it.name.includes('鸡') && it.name.includes('蛋'), it.name);
+  assert.ok(!r2.items.some((x) => x.name === '皮蛋'));
 });

@@ -98,7 +98,7 @@ test('离线缓存：缓存清单里的文件都存在', () => {
     if (f === './') continue;
     assert.ok(exists(f), '缓存清单里的文件不存在：' + f);
   }
-  for (const f of ['index.html', 'css/style.css', 'js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js']) {
+  for (const f of ['index.html', 'css/style.css', 'js/core.js', 'js/foods.js', 'js/dishes.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js']) {
     assert.ok(files.includes('./' + f), '缓存清单漏了 ' + f);
   }
   // 页面里用 <script> 引入的每个脚本都必须缓存，否则断网打开时页面会报错
@@ -118,15 +118,15 @@ test('打包：单文件不引用外部脚本和样式', () => {
   assert.ok(html.includes('rel="apple-touch-icon" href="data:image/png;base64,'), '主屏幕图标应已内联');
 });
 
-test('打包：九个脚本都已内联且能编译', () => {
+test('打包：十个脚本都已内联且能编译', () => {
   const html = built;
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 9, '应有 9 段内联脚本，实际 ' + scripts.length);
+  assert.equal(scripts.length, 10, '应有 10 段内联脚本，实际 ' + scripts.length);
   for (const [i, code] of scripts.entries()) {
     assert.doesNotThrow(() => new Function(code), '第 ' + (i + 1) + ' 段脚本无法编译');
   }
   const all = scripts.join('\n');
-  for (const name of ['Core', 'Foods', 'Chains', 'Store', 'Chart', 'Bridge', 'Lookup', 'Photos']) {
+  for (const name of ['Core', 'Foods', 'Dishes', 'Chains', 'Store', 'Chart', 'Bridge', 'Lookup', 'Photos']) {
     assert.ok(all.includes('root.' + name + ' = factory'), '缺少 ' + name + ' 的定义');
   }
   assert.ok(all.includes("navigator.serviceWorker.register('sw.js')"), '缺少界面脚本');
