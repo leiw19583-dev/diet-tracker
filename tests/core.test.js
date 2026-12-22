@@ -305,3 +305,47 @@ test('空状态：形状正确且各部分互不共享', () => {
   a.days['2026-12-22'] = { meals: {} };
   assert.deepEqual(b.days, {});
 });
+
+test('交换份估算：按类别每份 90 千卡', () => {
+  // 每份 (90 千卡) 的重量：米饭熟重 75 克、馒头 35 克、水果 150 克、奶 150 克、肉蛋 50 克、蔬菜 250 克、油 10 克
+  assert.ok(near(Core.exchangeEstimate('米饭', 200).kcal, 240));
+  assert.ok(near(Core.exchangeEstimate('馒头', 100).kcal, 100 / 35 * 90));
+  assert.ok(near(Core.exchangeEstimate('苹果', 200).kcal, 120));
+  assert.ok(near(Core.exchangeEstimate('牛奶', 250).kcal, 150));
+  assert.ok(near(Core.exchangeEstimate('鸡蛋', 100).kcal, 180));
+  assert.ok(near(Core.exchangeEstimate('清炒西兰花', 250).kcal, 90));
+  assert.ok(near(Core.exchangeEstimate('食用油', 10).kcal, 90));
+});
+
+test('交换份估算：名称里有两类时份量平分给两类', () => {
+  const r = Core.exchangeEstimate('番茄炒蛋', 200);
+  assert.equal(r.parts.length, 2);
+  // 番茄 100 克（蔬菜 250 克/份）+ 蛋 100 克（肉蛋 50 克/份）= 36 + 180
+  assert.ok(near(r.kcal, 100 / 250 * 90 + 100 / 50 * 90));
+  assert.equal(r.parts.reduce((a, p) => a + p.kcal, 0) > 0, true);
+});
+
+test('交换份估算：油条只按主食算，不按油算', () => {
+  const r = Core.exchangeEstimate('油条', 100);
+  assert.equal(r.parts.length, 1);
+  assert.equal(r.parts[0].key, 'staple');
+  assert.ok(near(r.kcal, 100 / 35 * 90));
+});
+
+test('交换份估算：认不出类别或份量不对时不给数字', () => {
+  assert.equal(Core.exchangeEstimate('神秘料理', 100), null);
+  assert.equal(Core.exchangeEstimate('', 100), null);
+  assert.equal(Core.exchangeEstimate('苹果', 0), null);
+  assert.equal(Core.exchangeEstimate('苹果', 6000), null);
+  assert.equal(Core.exchangeEstimate('苹果', 'abc'), null);
+});
+
+test('交换份估算：每份 90 千卡，各大类都有每份重量', () => {
+  assert.equal(Core.EXCHANGE_KCAL, 90);
+  const keys = Core.EXCHANGE.map((c) => c.key).sort();
+  assert.deepEqual(keys, ['dairy', 'fish', 'fruit', 'meat', 'nut', 'oil', 'soy', 'staple', 'veg']);
+  for (const c of Core.EXCHANGE) {
+    assert.ok(c.grams > 0 && c.grams <= 250);
+    assert.ok(Array.isArray(c.kw) && c.kw.length > 0 && c.name && c.name.length > 1);
+  }
+});

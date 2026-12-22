@@ -465,6 +465,31 @@ h2, h3, p { margin: 0; }
   .ring-arc, .macro .m-bar b, .fab, .toast { transition: none; }
 }
 
+/* ---------- 联网搜索、连锁店、估算 ---------- */
+
+.online-tip { font-size: 13px; color: var(--muted); margin: 14px 2px 2px; line-height: 1.5; }
+.online-tip .btn-link { padding: 2px 6px; font-size: 13px; }
+.list-title .src { font-style: normal; font-weight: 500; color: var(--muted); margin-left: 6px; font-size: 12px; }
+.est-box { margin-top: 14px; }
+.est-box .btn-secondary { width: 100%; }
+.est-box .hint { margin: 8px 2px 0; }
+.est-parts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.portion-live .est-parts { grid-column: 1 / -1; }
+
+/* ---------- 照片 ---------- */
+
+.photo-row { margin-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.photo-add {
+  display: flex; align-items: center; gap: 6px;
+  border: 1px dashed var(--track); border-radius: 14px; padding: 11px 14px;
+  font-size: 15px; font-weight: 600; color: var(--blue); cursor: pointer;
+}
+.photo-add small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.photo-loading { font-size: 13px; color: var(--muted); }
+.photo-prev { max-width: 100%; max-height: 220px; border-radius: 14px; display: block; object-fit: cover; }
+.photo-row .btn-link { padding: 6px 4px; font-size: 14px; }
+.e-photo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: var(--soft); }
+
 @media (min-width: 520px) {
   body { padding-top: 0; }
   .app { padding-top: 18px; }
@@ -768,10 +793,14 @@ h2, h3, p { margin: 0; }
   // 记录的热量上限要容得下最大份量（5000 克食用油约 4.5 万大卡），否则会「能记、导回来被拒」。
   var LIMIT = { grams: 5000, nutrient: 50000, foodKcal: 1000, foodMacro: 100, weightMin: 30, weightMax: 300 };
 
+  // 照片编号（可选）：小写字母和数字，最多 40 个
+  var PHOTO_ID = /^[a-z0-9]{1,40}$/;
+
   function isEntry(e) {
     return (
       isPlainObject(e) &&
       typeof e.id === 'string' && e.id.length > 0 &&
+      (e.photo === undefined || (typeof e.photo === 'string' && PHOTO_ID.test(e.photo))) &&
       typeof e.name === 'string' && e.name.trim().length > 0 &&
       isNum(e.grams) && e.grams > 0 && e.grams <= LIMIT.grams &&
       isNonNeg(e.kcal) && e.kcal <= LIMIT.nutrient &&
@@ -874,6 +903,71 @@ h2, h3, p { margin: 0; }
       .replace(/'/g, '&#39;');
   }
 
+  // ---------- 按食物交换份估算 ----------
+  // 依据《中国居民膳食指南（2022）》配套的 T/CNSS 020-2023《食物交换份》：1 个交换份约 90 千卡。
+  // 每份重量：谷薯杂豆类 25 克（生重），蔬菜类 250 克，水果类 150 克，畜禽肉蛋类 50 克，
+  // 水产品类 90 克，大豆类 20 克，奶及制品类 150 克，坚果类 20 克，油脂类 10 克。
+  // 中国营养学会的科普页另外给出：馒头 35 克、土豆 125 克约 1 份；熟米饭、熟面条按生重的 3 倍算 75 克（本书的近似值）。
+  var EXCHANGE_KCAL = 90;
+  var EXCHANGE = [
+    { key: 'oil', name: '油脂类', grams: 10, kw: ['油', '黄油', '猪油', '奶油', '植物油', '橄榄油', '香油', '麻油'] },
+    { key: 'nut', name: '坚果类', grams: 20, kw: ['坚果', '花生', '核桃', '杏仁', '腰果', '瓜子', '葵花籽', '芝麻', '松子', '开心果', '榛子', '巴旦木', '栗子'] },
+    { key: 'dairy', name: '奶及制品类', grams: 150, kw: ['奶', '奶酪', '芝士', '炼乳'] },
+    { key: 'soy', name: '大豆类', grams: 20, kw: ['豆腐', '豆浆', '豆干', '豆皮', '腐竹', '黄豆', '黑豆', '毛豆', '千张', '素鸡', '腐乳', '纳豆', '豆豉'] },
+    { key: 'fish', name: '水产品类', grams: 90, kw: ['鱼', '虾', '蟹', '贝', '蛤', '牡蛎', '生蚝', '鱿鱼', '墨鱼', '海参', '海蜇', '螺', '鳗', '鳝'] },
+    { key: 'meat', name: '畜禽肉蛋类', grams: 50, kw: ['肉', '牛肉', '羊肉', '猪肉', '鸡肉', '鸭肉', '鹅肉', '牛排', '鸡腿', '鸡翅', '鸡胸', '鸭腿', '排骨', '里脊', '牛腩', '培根', '火腿', '香肠', '腊肠', '蛋'] },
+    { key: 'fruit', name: '水果类', grams: 150, kw: ['水果', '苹果', '梨', '桃', '葡萄', '提子', '香蕉', '橙', '橘', '桔', '柚', '柠檬', '芒果', '菠萝', '凤梨', '荔枝', '龙眼', '樱桃', '车厘子', '草莓', '蓝莓', '树莓', '猕猴桃', '奇异果', '火龙果', '哈密瓜', '西瓜', '香瓜', '甜瓜', '木瓜', '石榴', '柿子', '枣', '杏', '李', '梅', '山楂', '榴莲', '椰子', '无花果'] },
+    { key: 'veg', name: '蔬菜类', grams: 250, kw: ['蔬菜', '青菜', '白菜', '菠菜', '生菜', '油麦菜', '芹菜', '韭菜', '西兰花', '花菜', '菜花', '黄瓜', '冬瓜', '南瓜', '苦瓜', '丝瓜', '西葫芦', '茄子', '番茄', '西红柿', '萝卜', '豆角', '四季豆', '豇豆', '豌豆', '青椒', '辣椒', '彩椒', '椒', '洋葱', '葱', '姜', '蒜', '菇', '木耳', '银耳', '海带', '紫菜', '笋', '藕', '豆芽', '空心菜', '上海青', '娃娃菜', '包菜', '卷心菜', '甘蓝', '秋葵', '香菜', '茼蒿', '菜'] },
+    { key: 'staple', name: '谷薯杂豆类', grams: 25, kw: ['饭', '粥', '面', '粉', '米', '麦', '燕麦', '荞麦', '馒头', '饼', '面包', '年糕', '玉米', '薯', '土豆', '山药', '芋', '豆沙', '红豆', '绿豆', '芸豆'] },
+  ];
+  // 谷薯类常见熟食每份的重量和生重不同，先按这张表认，认不到再按生重 25 克
+  var EXCHANGE_COOKED = [
+    { key: 'staple', name: '谷薯杂豆类（薯类、玉米）', grams: 125, kw: ['土豆', '马铃薯', '红薯', '紫薯', '山药', '芋头', '芋', '玉米'] },
+    { key: 'staple', name: '谷薯杂豆类（馒头、面包、饼）', grams: 35, kw: ['馒头', '花卷', '面包', '烧饼', '烙饼', '煎饼', '油条', '蛋糕', '饼', '包子', '饺子', '馄饨', '汤圆'] },
+    { key: 'staple', name: '谷薯杂豆类（熟米饭、面条）', grams: 75, kw: ['饭', '粥', '面', '粉', '米线', '米粉', '河粉', '粉丝', '凉皮', '肠粉', '年糕'] },
+  ];
+
+  function hasKw(text, kw) {
+    for (var i = 0; i < kw.length; i++) if (text.indexOf(kw[i]) !== -1) return true;
+    return false;
+  }
+
+  // 按名称里的关键词归类，粗略估算热量。认不出类别、份量不对时返回 null。
+  // 名称里同时出现几类（如「番茄炒蛋」）时，份量平分给这几类。
+  function exchangeEstimate(name, grams) {
+    var text = typeof name === 'string' ? name : '';
+    var g = num(grams, NaN);
+    if (!text || !(g > 0 && g <= 5000)) return null;
+    var hits = [];
+    var i, j;
+    for (i = 0; i < EXCHANGE_COOKED.length; i++) {
+      if (hasKw(text, EXCHANGE_COOKED[i].kw)) { hits.push(EXCHANGE_COOKED[i]); break; }
+    }
+    for (i = 0; i < EXCHANGE.length; i++) {
+      var c = EXCHANGE[i];
+      if (c.key === 'staple') {
+        if (!hits.length && hasKw(text, c.kw)) hits.push(c);
+        continue;
+      }
+      if (hasKw(text, c.kw)) hits.push(c);
+    }
+    // 油类只在没有别的类别时才算：油条、奶油这类词里有「油」，但不是油
+    if (hits.length > 1) {
+      var noOil = hits.filter(function (h) { return h.key !== 'oil'; });
+      if (noOil.length) hits = noOil;
+    }
+    if (!hits.length) return null;
+    var share = g / hits.length;
+    var kcal = 0;
+    var parts = [];
+    for (j = 0; j < hits.length; j++) {
+      var k = share / hits[j].grams * EXCHANGE_KCAL;
+      kcal += k;
+      parts.push({ key: hits[j].key, name: hits[j].name, grams: round1(share), kcal: round1(k) });
+    }
+    return { kcal: round1(kcal), parts: parts };
+  }
+
   return {
     MEALS: MEALS,
     MEAL_KEYS: MEAL_KEYS,
@@ -897,6 +991,9 @@ h2, h3, p { margin: 0; }
     weightSeries: weightSeries,
     weightChange: weightChange,
     validateBackup: validateBackup,
+    EXCHANGE_KCAL: EXCHANGE_KCAL,
+    EXCHANGE: EXCHANGE,
+    exchangeEstimate: exchangeEstimate,
     esc: esc,
   };
 });
@@ -1246,14 +1343,175 @@ h2, h3, p { margin: 0; }
 });
 </script>
   <script>
+/* 连锁店菜品库：按品牌收录外卖、套餐和茶饮。
+   每条记录二选一：
+   - 官方：品牌自己公布的数值（每份），照录，带来源链接和日期
+   - 估算：按配料拆成现有食物库里的条目和克数，热量由程序加总，不手写数字
+   品牌大多不公开每道菜的营养，所以「估算」占多数，界面上会分别标出来。 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./foods.js'));
+  else root.Chains = factory(root.Foods);
+})(typeof self !== 'undefined' ? self : this, function (Foods) {
+  'use strict';
+
+  var CATEGORY = '连锁餐饮';
+  var MAX_KCAL = 1000; // 每 100 克
+  var MAX_MACRO = 100; // 每 100 克
+
+  // 品牌：id、显示名、分组
+  var BRANDS = [];
+
+  // 菜品：
+  //   官方：{ id, brand, name, grams, official: { kcal, p, c, f, url, date } } —— kcal 等是「这一份」的数值，grams 是这一份的重量
+  //   估算：{ id, brand, name, parts: [['食物id', 克数], ...] }
+  var ITEMS = [];
+
+  function round1(v) {
+    return Math.round(v * 10) / 10;
+  }
+
+  function isNum(v) {
+    return typeof v === 'number' && isFinite(v);
+  }
+
+  function brandName(id, brands) {
+    for (var i = 0; i < brands.length; i++) if (brands[i].id === id) return brands[i].name;
+    return '';
+  }
+
+  function findFood(id) {
+    for (var i = 0; i < Foods.BUILTIN.length; i++) if (Foods.BUILTIN[i].id === id) return Foods.BUILTIN[i];
+    return null;
+  }
+
+  // 检查数据有没有问题，返回问题描述列表（空数组表示没问题）
+  function validate(items, brands) {
+    var problems = [];
+    var seen = {};
+    items.forEach(function (it, idx) {
+      var tag = (it && it.id) || ('第 ' + (idx + 1) + ' 条');
+      if (!it || typeof it !== 'object') { problems.push(tag + '：不是对象'); return; }
+      if (typeof it.id !== 'string' || !it.id) problems.push(tag + '：缺少 id');
+      else if (seen[it.id]) problems.push(tag + '：id 重复');
+      else seen[it.id] = true;
+      if (typeof it.name !== 'string' || !it.name.trim()) problems.push(tag + '：缺少菜名');
+      if (!brandName(it.brand, brands)) problems.push(tag + '：品牌 "' + it.brand + '" 不在品牌表里');
+
+      var total = null;
+      if (it.official) {
+        var o = it.official;
+        if (!(isNum(it.grams) && it.grams > 0)) problems.push(tag + '：官方条目缺少每份克数');
+        if (!(isNum(o.kcal) && o.kcal >= 0) || !(isNum(o.p) && o.p >= 0) || !(isNum(o.c) && o.c >= 0) || !(isNum(o.f) && o.f >= 0)) {
+          problems.push(tag + '：官方数值不完整');
+        }
+        if (typeof o.url !== 'string' || !/^https?:\/\//.test(o.url)) problems.push(tag + '：官方数据缺少来源链接');
+        if (typeof o.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) problems.push(tag + '：官方数据缺少日期');
+        if (it.grams > 0 && isNum(o.kcal)) total = { kcal: o.kcal, p: o.p || 0, c: o.c || 0, f: o.f || 0, grams: it.grams };
+      }
+      if (it.parts) {
+        if (it.official) problems.push(tag + '：official 和 parts 只能有一个');
+        var sum = { kcal: 0, p: 0, c: 0, f: 0, grams: 0 };
+        var ok = Array.isArray(it.parts) && it.parts.length > 0;
+        if (!ok) problems.push(tag + '：parts 为空');
+        (it.parts || []).forEach(function (p) {
+          if (!Array.isArray(p) || typeof p[0] !== 'string' || !(isNum(p[1]) && p[1] > 0 && p[1] <= 5000)) {
+            problems.push(tag + '：配料格式不对 ' + JSON.stringify(p));
+            ok = false;
+            return;
+          }
+          var f = findFood(p[0]);
+          if (!f) { problems.push(tag + '：配料 ' + p[0] + ' 不在食物库里'); ok = false; return; }
+          sum.kcal += f.kcal * p[1] / 100;
+          sum.p += f.p * p[1] / 100;
+          sum.c += f.c * p[1] / 100;
+          sum.f += f.f * p[1] / 100;
+          sum.grams += p[1];
+        });
+        if (ok && sum.grams > 0) total = sum;
+      }
+      if (!it.official && !it.parts) problems.push(tag + '：既没有 official 也没有 parts');
+      if (total) {
+        var k100 = total.kcal / total.grams * 100;
+        if (!(k100 <= MAX_KCAL)) problems.push(tag + '：每 100 克 ' + round1(k100) + ' 大卡，超过上限');
+        if (total.p / total.grams * 100 > MAX_MACRO || total.c / total.grams * 100 > MAX_MACRO || total.f / total.grams * 100 > MAX_MACRO) {
+          problems.push(tag + '：每 100 克的蛋白质、碳水或脂肪超过 100 克');
+        }
+      }
+    });
+    return problems;
+  }
+
+  // 把数据整理成和 Foods.BUILTIN 一样的食物对象（每 100 克的数值 + 常用份量「份」）
+  function build(items, brands) {
+    var out = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var bn = brandName(it.brand, brands);
+      var kcal = 0, p = 0, c = 0, f = 0, grams = 0;
+      var chain = { origin: it.official ? 'official' : 'estimate' };
+      if (it.official) {
+        var o = it.official;
+        grams = it.grams;
+        kcal = o.kcal; p = o.p; c = o.c; f = o.f;
+        chain.url = o.url;
+        chain.date = o.date;
+      } else {
+        chain.parts = [];
+        for (var j = 0; j < it.parts.length; j++) {
+          var food = findFood(it.parts[j][0]);
+          var g = it.parts[j][1];
+          if (!food) continue;
+          kcal += food.kcal * g / 100;
+          p += food.p * g / 100;
+          c += food.c * g / 100;
+          f += food.f * g / 100;
+          grams += g;
+          chain.parts.push({ name: food.name, grams: g });
+        }
+      }
+      if (!(grams > 0)) continue;
+      out.push({
+        id: 'chain_' + it.id,
+        name: bn + ' ' + it.name,
+        brand: bn,
+        category: CATEGORY,
+        kcal: round1(kcal / grams * 100),
+        p: round1(p / grams * 100),
+        c: round1(c / grams * 100),
+        f: round1(f / grams * 100),
+        unit: { name: '份', grams: Math.round(grams * 10) / 10 },
+        custom: false,
+        chain: chain,
+      });
+    }
+    return out;
+  }
+
+  var cache = null;
+  function foods() {
+    if (!cache) cache = build(ITEMS, BRANDS);
+    return cache;
+  }
+
+  return {
+    CATEGORY: CATEGORY,
+    BRANDS: BRANDS,
+    ITEMS: ITEMS,
+    validate: validate,
+    build: build,
+    foods: foods,
+  };
+});
+</script>
+  <script>
 /* 数据存取：localStorage 读写、饮食记录、体重、自定义食物、备份导入导出。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./core.js'), require('./foods.js'));
+    module.exports = factory(require('./core.js'), require('./foods.js'), require('./chains.js'));
   } else {
-    root.Store = factory(root.Core, root.Foods);
+    root.Store = factory(root.Core, root.Foods, root.Chains);
   }
-})(typeof self !== 'undefined' ? self : this, function (Core, Foods) {
+})(typeof self !== 'undefined' ? self : this, function (Core, Foods, Chains) {
   'use strict';
 
   var KEY = 'diet-tracker-v1';
@@ -1304,9 +1562,13 @@ h2, h3, p { margin: 0; }
     return { meals: { breakfast: [], lunch: [], dinner: [], snack: [] }, burned: 0 };
   }
 
+  // 照片编号：小写字母和数字，最多 40 个（和 core.js 的规则一致）
+  var PHOTO_ID = /^[a-z0-9]{1,40}$/;
+
   function isValidEntry(e) {
     return (
       !!e && typeof e === 'object' && !Array.isArray(e) &&
+      (e.photo === undefined || (typeof e.photo === 'string' && PHOTO_ID.test(e.photo))) &&
       typeof e.name === 'string' && e.name.trim().length > 0 &&
       isNum(e.grams) && e.grams > 0 && e.grams <= MAX_GRAMS &&
       nonNeg(e.kcal) && e.kcal <= MAX_NUTRIENT &&
@@ -1446,9 +1708,15 @@ h2, h3, p { margin: 0; }
       return Object.prototype.hasOwnProperty.call(obj, key);
     }
 
+    // 内置食物 + 连锁店菜品（都算「基础食物」，可以改、可以恢复默认）
+    function baseFoods() {
+      return Foods.BUILTIN.concat(Chains.foods());
+    }
+
     function findBuiltin(id) {
-      for (var i = 0; i < Foods.BUILTIN.length; i++) {
-        if (Foods.BUILTIN[i].id === id) return Foods.BUILTIN[i];
+      var base = baseFoods();
+      for (var i = 0; i < base.length; i++) {
+        if (base[i].id === id) return base[i];
       }
       return null;
     }
@@ -1515,6 +1783,7 @@ h2, h3, p { margin: 0; }
         c: round1(data.c),
         f: round1(data.f),
       };
+      if (typeof data.photo === 'string') entry.photo = data.photo;
       ensureDay(date).meals[meal].push(entry);
       save();
       return clone(entry);
@@ -1532,6 +1801,12 @@ h2, h3, p { margin: 0; }
         ['foodId', 'name', 'grams', 'kcal', 'p', 'c', 'f'].forEach(function (k) {
           if (Object.prototype.hasOwnProperty.call(patch, k)) merged[k] = patch[k];
         });
+        // photo：传 null 或空串表示去掉照片；传别的必须是合法的编号
+        if (Object.prototype.hasOwnProperty.call(patch, 'photo')) {
+          if (patch.photo === null || patch.photo === '') delete merged.photo;
+          else if (typeof patch.photo === 'string' && PHOTO_ID.test(patch.photo)) merged.photo = patch.photo;
+          else return false;
+        }
         if (!isValidEntry(merged)) return false;
         merged.name = cleanName(merged.name);
         merged.grams = round1(merged.grams);
@@ -1618,7 +1893,7 @@ h2, h3, p { margin: 0; }
       if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
       var name = cleanName(data.name);
       if (!name) return null;
-      if (sameName(store.state.foods, name, null) || sameName(Foods.BUILTIN, name, null)) return null;
+      if (sameName(store.state.foods, name, null) || sameName(baseFoods(), name, null)) return null;
       var candidate = { name: name, kcal: toNum(data.kcal), p: toNum(data.p), c: toNum(data.c), f: toNum(data.f) };
       if (!isValidFood(candidate)) return null;
 
@@ -1654,7 +1929,7 @@ h2, h3, p { margin: 0; }
         f: Object.prototype.hasOwnProperty.call(patch, 'f') ? toNum(patch.f) : food.f,
       };
       if (!isValidFood(merged)) return false;
-      if (sameName(store.state.foods, merged.name, id) || sameName(Foods.BUILTIN, merged.name, id)) return false;
+      if (sameName(store.state.foods, merged.name, id) || sameName(baseFoods(), merged.name, id)) return false;
 
       // 单位：传了就必须是有效值，不能悄悄丢掉
       var unitName = food.unit ? food.unit.name : '份';
@@ -1707,14 +1982,11 @@ h2, h3, p { margin: 0; }
 
     store.allFoods = function () {
       var edits = store.state.foodEdits || {};
-      var builtin = Foods.BUILTIN.map(function (f) {
+      var builtin = baseFoods().map(function (f) {
         var e = edits[f.id];
         if (!e) return f;
-        // 内置食物被用户改过：返回改后的副本，原始表不动
-        return {
-          id: f.id,
-          name: f.name,
-          category: f.category,
+        // 基础食物被用户改过：返回改后的副本，原始表不动
+        return Object.assign({}, f, {
           kcal: e.kcal,
           p: e.p,
           c: e.c,
@@ -1725,7 +1997,7 @@ h2, h3, p { margin: 0; }
           },
           custom: false,
           edited: true,
-        };
+        });
       });
       return builtin.concat(store.state.foods);
     };
@@ -2075,8 +2347,8 @@ h2, h3, p { margin: 0; }
    没有 App（普通浏览器）时这些函数都返回 false，调用方照常用浏览器的做法。
 
    两个方向各用一个名字，互不干扰：
-   - 网页调 App：window.DietApp.saveFile / pickFile（App 注入的，网页只读不写）
-   - App 调网页：window.DietBridge.onFile / onSaved / onFileError / onBack（网页自己的） */
+   - 网页调 App：window.DietApp.saveFile / pickFile / onlineGet（App 注入的，网页只读不写）
+   - App 调网页：window.DietBridge.onFile / onSaved / onFileError / onBack / onOnline（网页自己的） */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Bridge = factory();
@@ -2085,6 +2357,8 @@ h2, h3, p { margin: 0; }
 
   var handlers = { file: null, fileError: null, saved: null, reading: null, back: null };
   var MAX_BYTES = 5 * 1024 * 1024;
+  var onlinePending = {};
+  var onlineSeq = 0;
 
   function app() {
     var a = typeof window !== 'undefined' ? window.DietApp : null;
@@ -2126,6 +2400,33 @@ h2, h3, p { margin: 0; }
         return false;
       }
     },
+
+    // 联网取一段文本。App 里交给 Java 在后台线程去取，结果通过 DietBridge.onOnline 回来；
+    // 普通浏览器用 fetch。永远 reject 成一个 Error（调用方当作「这次没搜到」）。
+    onlineGet: function (url) {
+      return new Promise(function (resolve, reject) {
+        var a = app();
+        if (a && typeof a.onlineGet === 'function') {
+          var id = String(++onlineSeq);
+          onlinePending[id] = { resolve: resolve, reject: reject };
+          try {
+            a.onlineGet(url, id);
+          } catch (e) {
+            delete onlinePending[id];
+            reject(e);
+          }
+          return;
+        }
+        if (typeof fetch !== 'function') {
+          reject(new Error('这里不能联网'));
+          return;
+        }
+        fetch(url).then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
+        }).then(resolve, function () { reject(new Error('联网失败')); });
+      });
+    },
   };
 
   // App 调网页的入口。回调没注册时什么也不做
@@ -2148,10 +2449,370 @@ h2, h3, p { margin: 0; }
       onBack: function () {
         return handlers.back ? handlers.back() : false;
       },
+      // App 取完一段文本：ok 为 true 时 text 是内容；false 时 text 是原因
+      onOnline: function (id, ok, text) {
+        var p = onlinePending[id];
+        if (!p) return false;
+        delete onlinePending[id];
+        if (ok) p.resolve(text === null || text === undefined ? '' : String(text));
+        else p.reject(new Error(text || '联网失败'));
+        return true;
+      },
     };
   }
 
   return Bridge;
+});
+</script>
+  <script>
+/* 联网搜索：用 Open Food Facts 的搜索服务（search.openfoodfacts.org）查包装食品和常见食材。
+   数据是志愿者录入的，界面上必须标明来源、让用户能改。
+   这个文件只管：拼网址、把返回整理干净、限速、缓存。真正发请求的地方由调用方给（网页版用 fetch，App 里由 Java 代发）。 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Lookup = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var ENDPOINT = 'https://search.openfoodfacts.org/search';
+  var FIELDS = 'code,product_name,brands,nutriments';
+  var CACHE_KEY = 'diet-tracker-lookup-v1';
+  var MAX_CACHE = 200;
+  var CACHE_TTL = 7 * 24 * 3600 * 1000; // 缓存 7 天
+  var MIN_GAP = 6000; // 服务限流 10 次/分钟，两次请求至少隔 6 秒
+  var MAX_RESULTS = 15;
+  var MAX_KCAL = 900; // 每 100 克超过这个数的当作数据错误
+
+  function isNum(v) {
+    return typeof v === 'number' && isFinite(v);
+  }
+
+  function round1(v) {
+    return Math.round(v * 10) / 10;
+  }
+
+  function buildUrl(q) {
+    return ENDPOINT + '?q=' + encodeURIComponent(q) + '&page_size=20&fields=' + encodeURIComponent(FIELDS);
+  }
+
+  function cleanName(v) {
+    return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  }
+
+  function cleanBrand(v) {
+    var s = Array.isArray(v) ? v[0] : v;
+    if (typeof s !== 'string') return '';
+    s = s.replace(/^[a-z]{2}:/i, ''); // 数据里的品牌常带语言前缀，比如 xx:德青源
+    return s.replace(/\s+/g, ' ').trim().slice(0, 30);
+  }
+
+  function macro(v) {
+    return isNum(v) && v >= 0 && v <= 100 ? round1(v) : 0;
+  }
+
+  function hash(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return Math.abs(h).toString(36);
+  }
+
+  // 把搜索服务的返回变成能用的结果列表。丢掉没有名字、没有热量、热量离谱的；
+  // 同名同品牌同热量的只留一条；最多 15 条。
+  function parse(json) {
+    var hits = json && Array.isArray(json.hits) ? json.hits : [];
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < hits.length && out.length < MAX_RESULTS; i++) {
+      var p = hits[i] && hits[i].product ? hits[i].product : hits[i];
+      if (!p || typeof p !== 'object') continue;
+      var name = cleanName(p.product_name);
+      if (!name) continue;
+      var n = p.nutriments && typeof p.nutriments === 'object' ? p.nutriments : {};
+      var kcal = n['energy-kcal_100g'];
+      if (!isNum(kcal) || kcal < 0 || kcal > MAX_KCAL) continue;
+      var brand = cleanBrand(p.brands);
+      var key = (name + '|' + brand + '|' + Math.round(kcal)).toLowerCase();
+      if (seen[key]) continue;
+      seen[key] = true;
+      var code = typeof p.code === 'string' ? p.code.replace(/[^0-9A-Za-z]/g, '').slice(0, 24) : '';
+      out.push({
+        id: 'off_' + (code || 'h' + hash(key)),
+        name: name,
+        brand: brand,
+        kcal: round1(kcal),
+        p: macro(n.proteins_100g),
+        c: macro(n.carbohydrates_100g),
+        f: macro(n.fat_100g),
+        unit: { name: '份', grams: 100 },
+        online: true,
+        source: 'off',
+      });
+    }
+    return out;
+  }
+
+  // opts：fetchText(url) → Promise<string>（必须给）；storage（localStorage 一类，可不给）；
+  // now()、sleep(ms)、minGap 只在测试里替换
+  function create(opts) {
+    opts = opts || {};
+    var fetchText = opts.fetchText;
+    var storage = opts.storage || null;
+    var now = opts.now || function () { return Date.now(); };
+    var sleep = opts.sleep || function (ms) {
+      return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    };
+    var minGap = typeof opts.minGap === 'number' ? opts.minGap : MIN_GAP;
+    var lastAt = -Infinity;
+    var cache = loadCache();
+
+    function loadCache() {
+      if (!storage) return {};
+      try {
+        var raw = storage.getItem(CACHE_KEY);
+        var obj = raw ? JSON.parse(raw) : null;
+        return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveCache() {
+      if (!storage) return;
+      var keys = Object.keys(cache);
+      if (keys.length > MAX_CACHE) {
+        keys.sort(function (a, b) { return (cache[a].at || 0) - (cache[b].at || 0); });
+        for (var i = 0; i < keys.length - MAX_CACHE; i++) delete cache[keys[i]];
+      }
+      try {
+        storage.setItem(CACHE_KEY, JSON.stringify(cache));
+      } catch (e) {
+        // 存不下就算了，下次再查就是
+      }
+    }
+
+    // 返回 Promise<{ items, cached, error?, skipped? }>，永远不 reject
+    function search(q) {
+      var text = typeof q === 'string' ? q.trim() : '';
+      if (text.length < 2) return Promise.resolve({ items: [], skipped: true });
+      var key = text.toLowerCase();
+      var hit = cache[key];
+      if (hit && Array.isArray(hit.items) && now() - (hit.at || 0) < CACHE_TTL) {
+        return Promise.resolve({ items: hit.items, cached: true });
+      }
+      var wait = lastAt + minGap - now();
+      return (wait > 0 ? sleep(wait) : Promise.resolve())
+        .then(function () {
+          lastAt = now();
+          if (typeof fetchText !== 'function') throw new Error('没有联网的办法');
+          return fetchText(buildUrl(text));
+        })
+        .then(function (body) {
+          var items = parse(JSON.parse(body));
+          cache[key] = { items: items, at: now() };
+          saveCache();
+          return { items: items, cached: false };
+        })
+        .catch(function () {
+          // 超时、503、限流、返回的不是 JSON：都当作这次没搜到，不报错卡住
+          return { items: [], error: true };
+        });
+    }
+
+    return { search: search };
+  }
+
+  return {
+    ENDPOINT: ENDPOINT,
+    CACHE_KEY: CACHE_KEY,
+    MAX_RESULTS: MAX_RESULTS,
+    buildUrl: buildUrl,
+    parse: parse,
+    create: create,
+  };
+});
+</script>
+  <script>
+/* 照片：只作记录用，不识别热量。
+   上层用同一套接口（save / load / remove / list）；下面两种存法：
+   - App 里：交给 Java 存到应用私有目录（DietApp.savePhoto / loadPhoto / deletePhoto / listPhotos）
+   - 网页里：存 IndexedDB
+   浏览器里挑图片、压缩也在这个文件（compress）。 */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Photos = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var DB_NAME = 'diet-tracker-photos';
+  var STORE = 'photos';
+  var MAX_SIDE = 1280; // 最长边压到这个像素数
+  var QUALITY = 0.8; // JPEG 质量
+  var MAX_BYTES = 300 * 1024; // 压完大约不超过这么大
+
+  // 编号：p + 时间 + 随机，只用小写字母和数字（记录校验里也是这个规则）
+  function newId() {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function isBackend(b) {
+    return !!b && typeof b.put === 'function' && typeof b.get === 'function' &&
+      typeof b.del === 'function' && typeof b.keys === 'function';
+  }
+
+  function bridgeBackend(app) {
+    return {
+      put: function (id, dataUrl) {
+        try {
+          app.savePhoto(id, dataUrl);
+        } catch (e) { /* 存不下就算了 */ }
+        return Promise.resolve();
+      },
+      get: function (id) {
+        var v = '';
+        try { v = app.loadPhoto(id); } catch (e) { v = ''; }
+        return Promise.resolve(v ? v : null);
+      },
+      del: function (id) {
+        try { app.deletePhoto(id); } catch (e) { /* 本来就没有 */ }
+        return Promise.resolve();
+      },
+      keys: function () {
+        var arr = [];
+        try { arr = JSON.parse(app.listPhotos() || '[]'); } catch (e) { arr = []; }
+        return Promise.resolve(Array.isArray(arr) ? arr : []);
+      },
+    };
+  }
+
+  function idbBackend(idb) {
+    function open() {
+      return new Promise(function (resolve, reject) {
+        var req = idb.open(DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+    }
+    function run(mode, fn) {
+      return open().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx = db.transaction(STORE, mode);
+          var store = tx.objectStore(STORE);
+          var req = fn(store);
+          tx.oncomplete = function () { db.close(); resolve(req ? req.result : undefined); };
+          tx.onerror = function () { db.close(); reject(tx.error); };
+        });
+      });
+    }
+    return {
+      put: function (id, dataUrl) { return run('readwrite', function (s) { return s.put(dataUrl, id); }); },
+      get: function (id) {
+        return run('readonly', function (s) { return s.get(id); }).then(function (v) { return v === undefined ? null : v; });
+      },
+      del: function (id) { return run('readwrite', function (s) { return s.delete(id); }); },
+      keys: function () { return run('readonly', function (s) { return s.getAllKeys(); }); },
+    };
+  }
+
+  // 有完整的桥就用桥，否则有 IndexedDB 就用它，都没有返回 null
+  function backendFor(app, idb) {
+    var a = app || null;
+    if (a && typeof a.savePhoto === 'function' && typeof a.loadPhoto === 'function' &&
+        typeof a.deletePhoto === 'function' && typeof a.listPhotos === 'function') {
+      return 'bridge';
+    }
+    if (idb && typeof idb.open === 'function') return 'indexeddb';
+    return null;
+  }
+
+  function pickBackend(app, idb) {
+    var kind = backendFor(app, idb);
+    if (kind === 'bridge') return bridgeBackend(app);
+    if (kind === 'indexeddb') return idbBackend(idb);
+    return null;
+  }
+
+  function create(backend) {
+    if (!isBackend(backend)) {
+      return {
+        available: false,
+        save: function () { return Promise.resolve(null); },
+        load: function () { return Promise.resolve(null); },
+        remove: function () { return Promise.resolve(false); },
+        list: function () { return Promise.resolve([]); },
+      };
+    }
+    return {
+      available: true,
+      save: function (dataUrl) {
+        var id = newId();
+        return Promise.resolve(backend.put(id, dataUrl)).then(function () { return id; });
+      },
+      load: function (id) {
+        if (typeof id !== 'string' || !id) return Promise.resolve(null);
+        return Promise.resolve(backend.get(id)).then(function (v) { return v || null; }, function () { return null; });
+      },
+      remove: function (id) {
+        if (typeof id !== 'string' || !id) return Promise.resolve(false);
+        return Promise.resolve(backend.del(id)).then(function () { return true; }, function () { return false; });
+      },
+      list: function () {
+        return Promise.resolve(backend.keys()).then(function (v) { return Array.isArray(v) ? v : []; }, function () { return []; });
+      },
+    };
+  }
+
+  // 挑了一张图片之后：缩小、转成 JPEG。只含浏览器里用的 API（Image、canvas）
+  function compress(file, opts) {
+    opts = opts || {};
+    var maxSide = opts.maxSide || MAX_SIDE;
+    var quality = opts.quality || QUALITY;
+    var maxBytes = opts.maxBytes || MAX_BYTES;
+    return new Promise(function (resolve, reject) {
+      if (!file) { reject(new Error('没有选到图片')); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) { reject(new Error('图片读不出来')); return; }
+        var scale = Math.min(1, maxSide / Math.max(w, h));
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        canvas.getContext('2d').drawImage(img, 0, 0, cw, ch);
+        // 太大就降一点质量，最多降两次
+        var q = quality;
+        var dataUrl = canvas.toDataURL('image/jpeg', q);
+        for (var i = 0; i < 2 && Math.floor(dataUrl.length * 0.75) > maxBytes && q > 0.4; i++) {
+          q = Math.max(0.4, q - 0.15);
+          dataUrl = canvas.toDataURL('image/jpeg', q);
+        }
+        resolve({ dataUrl: dataUrl, width: cw, height: ch });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('不是能打开的图片'));
+      };
+      img.src = url;
+    });
+  }
+
+  return {
+    newId: newId,
+    create: create,
+    backendFor: backendFor,
+    pickBackend: pickBackend,
+    bridgeBackend: bridgeBackend,
+    idbBackend: idbBackend,
+    compress: compress,
+    MAX_SIDE: MAX_SIDE,
+  };
 });
 </script>
   <script>
@@ -2164,6 +2825,9 @@ h2, h3, p { margin: 0; }
   var Store = window.Store;
   var Chart = window.Chart;
   var Bridge = window.Bridge;
+  var Chains = window.Chains;
+  var Lookup = window.Lookup;
+  var Photos = window.Photos;
   var esc = Core.esc;
 
   var ICON = {
@@ -2196,6 +2860,17 @@ h2, h3, p { margin: 0; }
   var store = Store.create(safeStorage());
   store.load();
   if (store.corrupted) gate.blocked = true;
+
+  // 联网搜索（查包装食品和常见食材的热量）。网页版走 fetch，App 里由 Java 代发。
+  var lookup = Lookup.create({
+    fetchText: function (url) { return Bridge.onlineGet(url); },
+    storage: (function () {
+      try { return window.localStorage || null; } catch (e) { return null; }
+    })(),
+  });
+  // 照片：App 里存应用私有目录，网页版存 IndexedDB；都没有时是个空壳，不会报错
+  var photos = Photos.create(Photos.pickBackend(window.DietApp, window.indexedDB));
+  var photoUrls = {}; // 照片编号 → dataUrl 的内存缓存
 
   var ui = { tab: 'home', date: Core.todayStr(), range: 30, foodsQuery: '', foodsCat: '全部' };
   var forms = {};
@@ -2259,6 +2934,13 @@ h2, h3, p { margin: 0; }
       }).join('') +
       '</div>'
     );
+  }
+
+  function clearPhotos() {
+    photoUrls = {};
+    photos.list().then(function (ids) {
+      ids.forEach(function (id) { photos.remove(id); });
+    });
   }
 
   // ---------- 提示条 ----------
@@ -2399,8 +3081,10 @@ h2, h3, p { margin: 0; }
     if (items.length) {
       html += '<ul class="entries">';
       items.forEach(function (e) {
+        var thumb = e.photo ? '<img class="e-photo" data-photo="' + esc(e.photo) + '" alt="">' : '';
         html +=
           '<li><button type="button" class="entry" data-act="edit-entry" data-meal="' + m.key + '" data-id="' + esc(e.id) + '">' +
+          thumb +
           '<span><span class="e-name">' + esc(e.name) + '</span><span class="e-meta">' + n1(e.grams) + ' 克</span></span>' +
           '<span class="e-kcal">' + kcal(e.kcal) + '<small>大卡</small></span></button></li>';
       });
@@ -2475,11 +3159,12 @@ h2, h3, p { margin: 0; }
     var order = [];
     var map = {};
     list.forEach(function (f) {
-      if (!map[f.category]) {
-        map[f.category] = [];
-        order.push(f.category);
+      var key = f.chain && f.brand ? f.brand : f.category;
+      if (!map[key]) {
+        map[key] = [];
+        order.push(key);
       }
-      map[f.category].push(f);
+      map[key].push(f);
     });
     return order.map(function (c) { return { name: c, items: map[c] }; });
   }
@@ -2505,7 +3190,9 @@ h2, h3, p { margin: 0; }
     var meta = '每 100 克 ' + kcal(f.kcal) + ' 大卡';
     if (f.unit && f.unit.grams > 0) meta += ' · 1 ' + f.unit.name + '约 ' + n1(f.unit.grams) + ' 克';
     var tag = f.custom ? '<i class="tag">自建</i>' : f.edited ? '<i class="tag changed">已改</i>' : '';
-    var right = act === 'pick-food'
+    if (f.chain) tag += f.chain.origin === 'official' ? '<i class="tag">官方</i>' : '<i class="tag">估算</i>';
+    if (f.online) tag += '<i class="tag">网上</i>';
+    var right = act === 'pick-food' || act === 'pick-online'
       ? '<span class="fr-plus" aria-hidden="true">+</span>'
       : '<span class="fr-kcal">' + kcal(f.kcal) + '<small>大卡/100克</small></span>';
     return (
@@ -2517,7 +3204,7 @@ h2, h3, p { margin: 0; }
   function renderFoods() {
     var custom = store.state.foods;
     if (ui.foodsCat === '自定义' && !custom.length) ui.foodsCat = '全部';
-    var cats = ['全部'].concat(custom.length ? ['自定义'] : [], Foods.CATEGORIES);
+    var cats = ['全部'].concat(custom.length ? ['自定义'] : [], Foods.CATEGORIES, Chains.foods().length ? [Chains.CATEGORY] : []);
     var html = '<div class="page-title"><h1>食物库</h1><p>点一种食物可以改它的热量和份量。</p></div>';
     html += bannersHTML();
     html += '<div class="search">' + ICON.search + '<input type="search" placeholder="搜索食物" value="' + esc(ui.foodsQuery) + '" data-input="foods-q" autocomplete="off" aria-label="搜索食物"></div>';
@@ -2528,7 +3215,7 @@ h2, h3, p { margin: 0; }
     html += '</div>';
     html += '<section class="card" id="foods-list" style="padding-top:4px;padding-bottom:4px">' + foodsListHTML() + '</section>';
     html += '<button type="button" class="btn-primary" data-act="new-food" style="margin-top:14px">添加自定义食物</button>';
-    html += '<p class="hint">内置食物的热量是近似值。发现某种食物不准，点进去改成你知道的数值；改错了可以恢复默认。</p>';
+    html += '<p class="hint">内置食物的热量是近似值。连锁店菜品标「官方」的是品牌自己公布的数值，标「估算」的是按配料估算的。发现不准，点进去改成你知道的数值；改错了可以恢复默认。</p>';
     return html;
   }
 
@@ -2694,13 +3381,13 @@ h2, h3, p { margin: 0; }
 
     html += '<div class="section-title"><h2>备份</h2></div>';
     html += '<section class="card">';
-    html += '<p class="about" style="margin-bottom:12px">数据只存在这台设备的浏览器里，不会上传。清理浏览器数据、换手机之前，先导出一份备份。</p>';
+    html += '<p class="about" style="margin-bottom:12px">饮食记录、体重和照片只存在这台设备里，不会上传。搜索食物时会把搜索的词发给 Open Food Facts（一个公开的食物数据库），不会发送任何记录。清理浏览器数据、换手机之前，先导出一份备份；照片不进备份文件。</p>';
     html += '<div class="btn-row"><button type="button" class="btn-secondary" data-act="export">导出备份</button><button type="button" class="btn-secondary" data-act="import">导入备份</button></div>';
     html += '<button type="button" class="btn-danger" data-act="clear" style="margin-top:10px">清空所有数据</button>';
     html += '</section>';
 
     html += '<div class="section-title"><h2>关于</h2></div>';
-    html += '<section class="card"><p class="about"><b>热量数据是近似值。</b>内置食物的数值来自常见的食物成分表，不同产地和做法会有出入；包装食品请以标签为准。<br><br><b>目标热量是估算。</b>自动计算按轻度活动量估算，实际需求因人而异。体重变化明显时，回来改一下。</p></section>';
+    html += '<section class="card"><p class="about"><b>热量数据是近似值。</b>内置食物的数值来自常见的食物成分表，不同产地和做法会有出入；包装食品请以标签为准。<br><br><b>目标热量是估算。</b>自动计算按轻度活动量估算，实际需求因人而异。体重变化明显时，回来改一下。<br><br><b>网上搜到的数值</b>来自 Open Food Facts（openfoodfacts.org），由志愿者录入，按 ODbL 许可提供，可能不准。<br><br><b>照片</b>只作记录，不会自动识别热量，也不会离开这台设备。</p></section>';
     return html;
   }
 
@@ -2832,7 +3519,7 @@ h2, h3, p { margin: 0; }
   // ----- 选食物 -----
 
   function openPicker(meal, date) {
-    var st = { meal: meal, q: '' };
+    var st = { meal: meal, q: '', online: null, timer: null };
     pushSheet({
       title: '添加饮食',
       ctx: { type: 'picker', st: st, date: date },
@@ -2872,11 +3559,65 @@ h2, h3, p { margin: 0; }
       });
     } else {
       var hits = searchFoods(q);
-      html += hits.length
-        ? '<div class="list-title">找到 ' + hits.length + ' 种</div>' + hits.slice(0, 80).map(function (f) { return foodRowHTML(f, 'pick-food'); }).join('')
-        : '<p class="empty">没有找到「' + esc(q) + '」。<br>可以点下面的「手动添加」。</p>';
+      if (hits.length) {
+        html += '<div class="list-title">食物库 · 找到 ' + hits.length + ' 种</div>' + hits.slice(0, 80).map(function (f) { return foodRowHTML(f, 'pick-food'); }).join('');
+      }
+      var on = st.online && st.online.q === q ? st.online : null;
+      if (on) {
+        if (on.status === 'loading') {
+          html += '<p class="online-tip">正在联网搜索「' + esc(q) + '」…</p>';
+        } else if (on.status === 'error') {
+          html += '<p class="online-tip">联网搜索没成功（可能没网）。<button type="button" class="btn-link" data-act="online-retry">再试一次</button></p>';
+        } else if (on.items.length) {
+          html += '<div class="list-title">网上找到的 · ' + on.items.length + ' 条<i class="src">Open Food Facts，众包数据，可能不准</i></div>' +
+            on.items.map(onlineRowHTML).join('');
+        } else if (!hits.length) {
+          html += '<p class="online-tip">网上也没有「' + esc(q) + '」的数据。</p>';
+        }
+      }
+      // 都没找到、或者搜到的都不对：名字认得出类别就给一个按食物交换份估算的入口
+      var canEst = q.length >= 1 && !!Core.exchangeEstimate(q, 100);
+      var emptyAll = !hits.length && (!on || on.status !== 'loading') && !(on && on.items.length);
+      if (emptyAll) {
+        html += '<p class="empty">没有找到「' + esc(q) + '」。' + (canEst ? '' : '<br>可以点下面的「手动添加」。') + '</p>';
+      }
+      if (canEst) {
+        html += '<div class="est-box"><button type="button" class="btn-secondary" data-act="estimate" data-name="' + esc(q) + '">按食物交换份估算「' + esc(q) + '」的热量</button>' +
+          '<p class="hint">按《中国居民膳食指南（2022）》的食物交换份粗略估算，只是个大概。</p></div>';
+      }
     }
     el.innerHTML = html;
+  }
+
+  function onlineRowHTML(it) {
+    var label = (it.brand ? it.brand + ' ' : '') + it.name;
+    var meta = '每 100 克 ' + kcal(it.kcal) + ' 大卡';
+    return (
+      '<button type="button" class="food-row" data-act="pick-online" data-id="' + esc(it.id) + '">' +
+      '<span><span class="fr-name">' + esc(label) + '<i class="tag">网上</i></span><span class="fr-meta">' + esc(meta) + '</span></span>' +
+      '<span class="fr-plus" aria-hidden="true">+</span></button>'
+    );
+  }
+
+  // 联网搜索：停手 0.6 秒再查；同一个词只查一次（结果本身也有缓存）
+  function scheduleOnline(st) {
+    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    var q = st.q.trim();
+    if (q.length < 2) { st.online = null; return; }
+    if (st.online && st.online.q === q && st.online.status !== 'error') return;
+    st.online = { q: q, status: 'loading', items: [] };
+    st.timer = setTimeout(function () {
+      st.timer = null;
+      lookup.search(q).then(function (res) {
+        if (st.q.trim() !== q) return; // 已经换了词
+        st.online = { q: q, status: res.error ? 'error' : 'done', items: res.items || [] };
+        var top = topSheet();
+        if (top && top.ctx && top.ctx.st === st) {
+          var box = sheetBody() && sheetBody().querySelector('#picker-list');
+          if (box) renderPickerList(st, box);
+        }
+      });
+    }, 600);
   }
 
   // ----- 份量 -----
@@ -2900,8 +3641,49 @@ h2, h3, p { margin: 0; }
     return out.slice(0, 8);
   }
 
+  function photoHTML(st) {
+    if (st.photo) {
+      return (st.photoData ? '<img class="photo-prev" src="' + esc(st.photoData) + '" alt="这一餐的照片">' : '<div class="photo-loading">照片读取中…</div>') +
+        '<button type="button" class="btn-link" data-act="photo-remove">移除照片</button>';
+    }
+    return '<label class="photo-add"><input type="file" accept="image/*" id="photo-input" hidden>＋ 添加照片<small>只作记录，不会识别热量</small></label>';
+  }
+
+  // 记到记录上的照片：载入内存后重画抽屉
+  function loadPhotoInto(st) {
+    if (!st.photo || st.photoData) return;
+    var id = st.photo;
+    if (photoUrls[id]) { st.photoData = photoUrls[id]; repaintSheet(); return; }
+    photos.load(id).then(function (url) {
+      var top = topSheet();
+      var mine = top && top.ctx && top.ctx.st === st;
+      if (!url) { st.photo = null; if (mine) repaintSheet(); return; }
+      photoUrls[id] = url;
+      if (st.photo !== id) return;
+      st.photoData = url;
+      if (mine) repaintSheet();
+    });
+  }
+
+  function addPhoto(file, st) {
+    Photos.compress(file).then(function (res) {
+      return photos.save(res.dataUrl).then(function (id) {
+        if (!id) { toast('没能保存照片'); return; }
+        photoUrls[id] = res.dataUrl;
+        st.photo = id;
+        st.photoData = res.dataUrl;
+        repaintSheet();
+      });
+    }).catch(function () { toast('这张照片读不出来，换一张试试'); });
+  }
+
   function openPortion(food, opts) {
-    var st = { grams: String(opts.grams) };
+    var st = {
+      grams: String(opts.grams),
+      photo: opts.entry && opts.entry.photo ? opts.entry.photo : null,
+      photoData: null,
+      keep: true,
+    };
     var m = mealDef(opts.meal);
     pushSheet({
       title: opts.entry ? '修改这一条' : '添加到' + (m ? m.name : ''),
@@ -2913,12 +3695,24 @@ h2, h3, p { margin: 0; }
           return '<button type="button" class="chip" data-act="quick-grams" data-grams="' + q.grams + '">' + esc(q.label) + '<small>' + q.grams + '克</small></button>';
         }).join('') + '</div>';
         html += '<div class="portion-live" id="portion-live" aria-live="polite"></div>';
+        html += '<div class="photo-row" id="portion-photo">' + photoHTML(st) + '</div>';
+        if (food.online && !opts.entry) {
+          html += '<label class="check"><input type="checkbox" id="p-keep"' + (st.keep ? ' checked' : '') + '>同时存入食物库，下次直接搜</label>';
+        }
         html += '<div class="sheet-actions"><button type="button" class="btn-primary" id="portion-save" data-act="portion-save">' + (opts.entry ? '保存修改' : '添加到' + (m ? m.name : '')) + '</button>';
         if (opts.entry) html += '<button type="button" class="btn-danger" data-act="portion-delete">删除这一条</button>';
         return html + '</div>';
       },
       mount: function (root) {
         updatePortionLive(root, { st: st, food: food });
+        var input = root.querySelector('#photo-input');
+        if (input) input.addEventListener('change', function () {
+          var f = input.files && input.files[0];
+          if (f) addPhoto(f, st);
+        });
+        var keep = root.querySelector('#p-keep');
+        if (keep) keep.addEventListener('change', function () { st.keep = keep.checked; });
+        loadPhotoInto(st);
       },
     });
   }
@@ -2948,26 +3742,94 @@ h2, h3, p { margin: 0; }
     if (!(g > 0 && g <= 5000)) return;
     var n = Core.scaleNutrients(c.food, g);
     var m = mealDef(c.meal);
+    var photo = c.st.photo || null;
     if (c.entry) {
       var ok = store.updateEntry(c.date, c.meal, c.entry.id, {
-        foodId: c.food.id, name: c.food.name, grams: g, kcal: n.kcal, p: n.p, c: n.c, f: n.f,
+        foodId: c.food.id, name: c.food.name, grams: g, kcal: n.kcal, p: n.p, c: n.c, f: n.f, photo: photo,
       });
       if (!ok) {
         toast('没能保存，请重开再试');
         return;
       }
+      if (c.entry.photo && c.entry.photo !== photo) photos.remove(c.entry.photo);
       toast('已修改');
     } else {
       var e = store.addEntry(c.date, c.meal, {
-        foodId: c.food.id, name: c.food.name, grams: g, kcal: n.kcal, p: n.p, c: n.c, f: n.f,
+        foodId: c.food.id, name: c.food.name, grams: g, kcal: n.kcal, p: n.p, c: n.c, f: n.f, photo: photo || undefined,
       });
       if (!e) {
         toast('没能添加，请检查份量');
         return;
       }
       store.recordFoodUse(c.food.id);
-      toast('已添加到' + (m ? m.name : ''));
+      var extra = '';
+      if (c.food.online && c.st.keep) {
+        var added = store.addCustomFood({ name: c.food.name, kcal: c.food.kcal, p: c.food.p, c: c.food.c, f: c.food.f, unitName: c.food.unit.name, unitGrams: c.food.unit.grams });
+        if (added) { store.recordFoodUse(added.id); extra = '，并存入食物库'; }
+      }
+      toast('已添加到' + (m ? m.name : '') + extra);
     }
+    closeSheets();
+  }
+
+  // ----- 按食物交换份估算 -----
+
+  function openEstimate(name, meal, date) {
+    var st = { name: name, grams: '100' };
+    var m = mealDef(meal);
+    pushSheet({
+      title: '按食物交换份估算',
+      ctx: { type: 'estimate', st: st, meal: meal, date: date },
+      body: function () {
+        return (
+          '<p class="hint" style="margin-top:0">按《中国居民膳食指南（2022）》配套的食物交换份粗略估算：每份约 90 千卡。只是个大概，差得多的话请手动改。</p>' +
+          '<div class="portion-food"><div class="pf-name">' + esc(st.name) + '</div></div>' +
+          field('份量', 'est-grams', st.grams, '克', 'decimal', { input: 'est-grams', attrs: ' min="1" max="5000" step="1"' }) +
+          '<div class="portion-live" id="est-live" aria-live="polite"></div>' +
+          '<div class="sheet-actions"><button type="button" class="btn-primary" id="est-save" data-act="estimate-save">添加到' + (m ? m.name : '') + '</button>' +
+          '<button type="button" class="btn-secondary" data-act="close-sheet">取消</button></div>'
+        );
+      },
+      mount: function (root) { updateEstimateLive(root, st); },
+    });
+  }
+
+  function updateEstimateLive(root, st) {
+    var live = root.querySelector('#est-live');
+    var save = root.querySelector('#est-save');
+    if (!live || !save) return;
+    var g = Core.num(st.grams, NaN);
+    if (!(g > 0 && g <= 5000)) {
+      live.className = 'portion-live invalid';
+      live.textContent = '请输入 1 到 5000 之间的克数';
+      save.disabled = true;
+      return;
+    }
+    var r = Core.exchangeEstimate(st.name, g);
+    if (!r) {
+      live.className = 'portion-live invalid';
+      live.textContent = '「' + st.name + '」认不出属于哪类食物';
+      save.disabled = true;
+      return;
+    }
+    live.className = 'portion-live';
+    live.innerHTML =
+      '<div class="pl-kcal">' + kcal(r.kcal) + '<small>大卡（估算）</small></div>' +
+      '<div class="est-parts">' + r.parts.map(function (p) { return '<span>' + esc(p.name) + ' ' + n1(p.grams) + ' 克</span>'; }).join('') + '</div>';
+    save.disabled = false;
+  }
+
+  function saveEstimate() {
+    var c = topSheet().ctx;
+    var st = c.st;
+    var g = Core.num(st.grams, NaN);
+    if (!(g > 0 && g <= 5000)) return;
+    var r = Core.exchangeEstimate(st.name, g);
+    if (!r) { toast('认不出属于哪类食物'); return; }
+    var e = store.addEntry(c.date, c.meal, { foodId: null, name: st.name, grams: g, kcal: r.kcal, p: 0, c: 0, f: 0 });
+    if (!e) { toast('没能添加，请检查份量'); return; }
+    var m = mealDef(c.meal);
+    toast('已添加到' + (m ? m.name : '') + '（按交换份估算）');
     closeSheets();
   }
 
@@ -3301,6 +4163,22 @@ h2, h3, p { margin: 0; }
 
   // ---------- 渲染 ----------
 
+  // 把列表里带 data-photo 的缩略图补上地址
+  function hydratePhotos(root) {
+    if (!root || !root.querySelectorAll) return;
+    var imgs = root.querySelectorAll('img[data-photo]');
+    Array.prototype.forEach.call(imgs, function (img) {
+      var id = img.getAttribute('data-photo');
+      if (!id) return;
+      if (photoUrls[id]) { img.src = photoUrls[id]; return; }
+      photos.load(id).then(function (url) {
+        if (!url) return;
+        photoUrls[id] = url;
+        img.src = url;
+      });
+    });
+  }
+
   function render() {
     var html;
     if (ui.tab === 'home') html = renderHome();
@@ -3308,6 +4186,7 @@ h2, h3, p { margin: 0; }
     else if (ui.tab === 'foods') html = renderFoods();
     else html = renderSettings();
     main.innerHTML = html;
+    hydratePhotos(main);
 
     $$('.tab').forEach(function (t) {
       var on = t.getAttribute('data-tab') === ui.tab;
@@ -3452,6 +4331,7 @@ h2, h3, p { margin: 0; }
         confirmSheet('放弃旧数据', '读不出来的旧数据会被清空，清空后找不回来。建议先「导出旧数据」留一份。', '放弃旧数据，重新开始', function () {
           gate.blocked = false;
           store.clearAll();
+          clearPhotos();
           toast('已重新开始');
         });
         break;
@@ -3465,6 +4345,7 @@ h2, h3, p { margin: 0; }
         confirmSheet('清空所有数据', '这会删掉全部饮食记录、体重和自定义食物，删掉后找不回来。建议先导出备份。', '确认清空', function () {
           gate.blocked = false;
           store.clearAll();
+          clearPhotos();
           forms = {};
           ui.date = Core.todayStr();
           toast('已清空');
@@ -3487,6 +4368,38 @@ h2, h3, p { margin: 0; }
         if (food) openPortion(food, { meal: c.st.meal, date: c.date, grams: food.unit && food.unit.grams > 0 ? food.unit.grams : 100 });
         break;
       }
+      case 'pick-online': {
+        var oit = null;
+        if (c.st.online && c.st.online.items) {
+          c.st.online.items.forEach(function (x) { if (x.id === el.getAttribute('data-id')) oit = x; });
+        }
+        if (oit) {
+          openPortion({
+            id: oit.id,
+            name: (oit.brand ? oit.brand + ' ' : '') + oit.name,
+            kcal: oit.kcal, p: oit.p, c: oit.c, f: oit.f,
+            unit: oit.unit || { name: '份', grams: 100 },
+            online: true,
+          }, { meal: c.st.meal, date: c.date, grams: 100 });
+        }
+        break;
+      }
+      case 'estimate':
+        openEstimate(el.getAttribute('data-name'), c.st.meal, c.date);
+        break;
+      case 'estimate-save':
+        saveEstimate();
+        break;
+      case 'photo-remove':
+        c.st.photo = null;
+        c.st.photoData = null;
+        repaintSheet();
+        break;
+      case 'online-retry':
+        c.st.online = null;
+        scheduleOnline(c.st);
+        renderPickerList(c.st, sheetBody().querySelector('#picker-list'));
+        break;
       case 'manual':
         openManual(c.st.meal, c.date);
         break;
@@ -3501,7 +4414,10 @@ h2, h3, p { margin: 0; }
       case 'portion-delete': {
         var del = c.entry;
         confirmSheet('删除这一条', '「' + del.name + '」' + n1(del.grams) + ' 克，删掉后找不回来。', '删除', function () {
-          if (store.removeEntry(c.date, c.meal, del.id)) toast('已删除');
+          if (store.removeEntry(c.date, c.meal, del.id)) {
+            if (del.photo) photos.remove(del.photo);
+            toast('已删除');
+          }
         });
         break;
       }
@@ -3586,7 +4502,12 @@ h2, h3, p { margin: 0; }
     switch (kind) {
       case 'picker-q':
         c.st.q = el.value;
+        scheduleOnline(c.st);
         renderPickerList(c.st, sheetBody().querySelector('#picker-list'));
+        break;
+      case 'est-grams':
+        c.st.grams = el.value;
+        updateEstimateLive(sheetBody(), c.st);
         break;
       case 'grams':
         c.st.grams = el.value;

@@ -5,11 +5,17 @@ import android.os.Environment;
 import android.webkit.JavascriptInterface;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.List;
 
-/** 网页调 App 的入口。只做两件事：把备份写进手机、打开文件选择器。 */
+/** 网页调 App 的入口：写备份、选文件、代发联网搜索的请求、存照片记录。 */
 public class Bridge {
     static final Charset UTF8 = Charset.forName("UTF-8");
 
@@ -60,6 +66,197 @@ public class Bridge {
                 activity.openPicker();
             }
         });
+    }
+
+    // ---------- 联网搜索 ----------
+
+    /**
+     * 联网取一段文本（Open Food Facts 的搜索服务）。只允许搜索服务的地址。
+     * 在后台线程上取，结果通过 DietBridge.onOnline 告诉网页；网页本身仍然加载不了任何外部地址。
+     */
+    @JavascriptInterface
+    public void onlineGet(final String url, final String id) {
+        if (id == null || id.length() == 0 || id.length() > 20) {
+            return;
+        }
+        if (!Online.allowed(url)) {
+            activity.notifyOnline(id, false, "这个地址不能访问");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                fetch(url, id);
+            }
+        }).start();
+    }
+
+    private void fetch(String url, String id) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", Online.USER_AGENT);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setUseCaches(false);
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                activity.notifyOnline(id, false, "服务器返回 " + code);
+                return;
+            }
+            InputStream in = conn.getInputStream();
+            String text;
+            try {
+                text = Online.readLimited(in, Online.MAX_BYTES);
+            } finally {
+                try {
+                    in.close();
+                } catch (Exception ignored) {
+                    // 关闭失败不影响已经读到的内容
+                }
+            }
+            if (text == null) {
+                activity.notifyOnline(id, false, "返回的内容太大");
+                return;
+            }
+            activity.notifyOnline(id, true, text);
+        } catch (Exception e) {
+            activity.notifyOnline(id, false, "网络不通");
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    // ---------- 照片记录（存在应用私有目录，不要任何权限） ----------
+
+    private File photoDir() {
+        File dir = new File(activity.getFilesDir(), "photos");
+        if (!dir.exists() && !dir.mkdirs()) {
+            return null;
+        }
+        return dir;
+    }
+
+    /** 存一张照片：dataUrl 是 data:image/jpeg;base64,... 的形式。 */
+    @JavascriptInterface
+    public boolean savePhoto(String id, String dataUrl) {
+        if (!Photos.validId(id) || !Photos.validData(dataUrl)) {
+            return false;
+        }
+        try {
+            File dir = photoDir();
+            if (dir == null) {
+                return false;
+            }
+            File tmp = new File(dir, ".tmp-" + id);
+            File target = new File(dir, Photos.fileName(id));
+            OutputStream out = new FileOutputStream(tmp);
+            try {
+                out.write(dataUrl.getBytes(UTF8));
+                out.flush();
+            } finally {
+                try {
+                    out.close();
+                } catch (Exception ignored) {
+                    // 已写入的内容不受影响
+                }
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.delete();
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 读一张照片，找不到返回空串 */
+    @JavascriptInterface
+    public String loadPhoto(String id) {
+        if (!Photos.validId(id)) {
+            return "";
+        }
+        try {
+            File dir = photoDir();
+            if (dir == null) {
+                return "";
+            }
+            File f = new File(dir, Photos.fileName(id));
+            if (!f.exists() || f.length() <= 0 || f.length() > Photos.MAX_DATA_URL) {
+                return "";
+            }
+            byte[] data = new byte[(int) f.length()];
+            InputStream in = new FileInputStream(f);
+            try {
+                int off = 0;
+                while (off < data.length) {
+                    int n = in.read(data, off, data.length - off);
+                    if (n < 0) {
+                        break;
+                    }
+                    off += n;
+                }
+                if (off != data.length) {
+                    return "";
+                }
+            } finally {
+                try {
+                    in.close();
+                } catch (Exception ignored) {
+                    // 已经读完
+                }
+            }
+            return new String(data, UTF8);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @JavascriptInterface
+    public boolean deletePhoto(String id) {
+        if (!Photos.validId(id)) {
+            return false;
+        }
+        try {
+            File dir = photoDir();
+            if (dir == null) {
+                return false;
+            }
+            File f = new File(dir, Photos.fileName(id));
+            return f.exists() && f.delete();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 列出存着的照片编号（JSON 数组的字符串） */
+    @JavascriptInterface
+    public String listPhotos() {
+        List<String> ids = new ArrayList<String>();
+        try {
+            File dir = photoDir();
+            File[] files = dir == null ? null : dir.listFiles();
+            if (files != null) {
+                for (int i = 0; i < files.length; i++) {
+                    String name = files[i].getName();
+                    if (name.startsWith(".") || !name.endsWith(".jpg")) {
+                        continue;
+                    }
+                    String id = name.substring(0, name.length() - 4);
+                    if (Photos.validId(id)) {
+                        ids.add(id);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 读不了目录就当作没有照片
+        }
+        return Photos.jsonList(ids);
     }
 
     /** Android 9 及以下：写进应用自己的文件夹，同样不需要权限。不覆盖同名的旧备份。 */

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const Core = require('../js/core.js');
 const Store = require('../js/store.js');
 const Foods = require('../js/foods.js');
+const Chains = require('../js/chains.js');
 
 function fakeStorage(initial) {
   const data = Object.assign({}, initial || {});
@@ -238,7 +239,7 @@ test('allFoods：内置在前，自定义在后，查找按 id', () => {
   const s = Store.create(fakeStorage());
   const custom = s.addCustomFood({ name: '自制酸奶', kcal: 60, p: 3.5, c: 5, f: 3 });
   const all = s.allFoods();
-  assert.equal(all.length, Foods.BUILTIN.length + 1);
+  assert.equal(all.length, Foods.BUILTIN.length + Chains.foods().length + 1);
   assert.equal(all[all.length - 1].id, custom.id);
   assert.equal(s.findFood(custom.id).name, '自制酸奶');
   assert.equal(s.findFood(Foods.BUILTIN[0].id).name, Foods.BUILTIN[0].name);
@@ -263,7 +264,7 @@ test('自定义食物：修改、删除，名称唯一性', () => {
   assert.equal(s.removeCustomFood(a.id), true);
   assert.equal(s.state.foods.length, 0);
   assert.equal(s.removeCustomFood(a.id), false);
-  assert.equal(s.allFoods().length, Foods.BUILTIN.length);
+  assert.equal(s.allFoods().length, Foods.BUILTIN.length + Chains.foods().length);
 });
 
 test('自定义食物：内置食物不能被改或删', () => {
@@ -403,7 +404,7 @@ test('修改内置食物：只改这一份，不动原始表', () => {
   assert.equal(edited.edited, true);
   assert.equal(edited.custom, false);
   assert.equal(Foods.BUILTIN[0].kcal, orig.kcal, '内置表本身不被改动');
-  assert.equal(s.allFoods().length, Foods.BUILTIN.length);
+  assert.equal(s.allFoods().length, Foods.BUILTIN.length + Chains.foods().length);
   assert.deepEqual(s.state.foods, []);
   assert.equal(s.state.foodEdits[id].kcal, 120);
 
@@ -515,4 +516,48 @@ test('损坏的数据保留原文，供界面提示和导出', () => {
   s.load();
   assert.equal(s.corrupted, true);
   assert.equal(s.corruptedRaw, raw);
+});
+
+test('记录可以带照片编号；不带也行；乱写的照片编号拒绝', () => {
+  const s = Store.create(fakeStorage());
+  const a = s.addEntry('2026-12-22', 'lunch', entry({ photo: 'pabc123' }));
+  assert.equal(a.photo, 'pabc123');
+  const b = s.addEntry('2026-12-22', 'lunch', entry());
+  assert.equal('photo' in b, false);
+  assert.equal(s.addEntry('2026-12-22', 'lunch', entry({ photo: '../etc/passwd' })), null);
+  assert.equal(s.getDay('2026-12-22').meals.lunch.length, 2);
+  // 修改：换照片、去掉照片
+  assert.equal(s.updateEntry('2026-12-22', 'lunch', a.id, { photo: 'pnew1' }), true);
+  assert.equal(s.getDay('2026-12-22').meals.lunch[0].photo, 'pnew1');
+  assert.equal(s.updateEntry('2026-12-22', 'lunch', a.id, { photo: null }), true);
+  assert.equal('photo' in s.getDay('2026-12-22').meals.lunch[0], false);
+  // 不合法的照片编号不让保存
+  assert.equal(s.updateEntry('2026-12-22', 'lunch', a.id, { photo: 'bad id!' }), false);
+});
+
+test('备份校验：带照片编号的记录可以通过，照片编号不对的拒绝', () => {
+  const s = Store.create(fakeStorage());
+  s.addEntry('2026-12-22', 'lunch', entry({ photo: 'pabc123' }));
+  const ok = Core.validateBackup(JSON.parse(s.exportJSON()));
+  assert.equal(ok.ok, true);
+  const bad = JSON.parse(s.exportJSON());
+  bad.days['2026-12-22'].meals.lunch[0].photo = '../x';
+  assert.equal(Core.validateBackup(bad).ok, false);
+});
+
+test('连锁食物：在 allFoods 里，能像内置食物一样改和恢复', () => {
+  const list = Chains.foods();
+  if (!list.length) return; // 连锁库还没有数据时没有可测的
+  const s = Store.create(fakeStorage());
+  const cf = list[0];
+  assert.equal(s.findFood(cf.id).name, cf.name);
+  assert.equal(s.allFoods().filter((f) => f.id === cf.id).length, 1);
+  assert.equal(s.editFood(cf.id, { kcal: 123 }), true);
+  assert.equal(s.findFood(cf.id).kcal, 123);
+  assert.equal(s.findFood(cf.id).edited, true);
+  assert.equal(s.findFood(cf.id).brand, cf.brand, '改过之后品牌还在');
+  assert.equal(s.resetFoodEdit(cf.id), true);
+  assert.equal(s.findFood(cf.id).kcal, cf.kcal);
+  // 自定义食物不能和连锁菜品重名
+  assert.equal(s.addCustomFood({ name: cf.name, kcal: 10, p: 0, c: 0, f: 0 }), null);
 });

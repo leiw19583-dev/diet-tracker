@@ -1,14 +1,17 @@
 package local.diettracker;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -26,6 +29,7 @@ public class MainActivity extends Activity {
     static final String PAGE = "file:///android_asset/index.html";
     private static final String ASSET_ROOT = "file:///android_asset/";
     private static final int PICK_FILE = 1;
+    private static final int PICK_PHOTO = 2;
     /** 导入文件的大小上限，和网页里的上限一致 */
     static final long MAX_BYTES = 5 * 1024 * 1024;
     /** 网页用到的布局能力。缺任何一样，界面会明显错乱，这时给出说明而不是错乱的页面 */
@@ -38,6 +42,8 @@ public class MainActivity extends Activity {
     private volatile boolean reading;
     private boolean kernelChecked;
     private boolean tooOld;
+    private ValueCallback<Uri[]> photoCallback;
+    private Uri cameraUri;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,7 +77,7 @@ public class MainActivity extends Activity {
                 if (isAllowed(request.getUrl())) {
                     return null; // 交给 WebView 自己加载
                 }
-                // 任何对外的请求都拦掉，应用不联网
+                // 网页自己加载不了任何外部地址。联网搜索由 App 经 DietApp.onlineGet 代发（白名单见 Online.java）
                 return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
             }
 
@@ -97,6 +103,48 @@ public class MainActivity extends Activity {
                             }
                         }
                     });
+                }
+            }
+        });
+
+        // 页面里的 <input type="file"> 由这里接管：弹出系统的相册/文件选择器，新系统上还可以直接拍一张。
+        // 用系统的相机应用拍照不需要 CAMERA 权限；照片存进系统图片库的临时条目也不需要存储权限。
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (photoCallback != null) {
+                    photoCallback.onReceiveValue(null);
+                }
+                photoCallback = callback;
+                cameraUri = null;
+                try {
+                    Intent content = params.createIntent();
+                    Intent chooser = Intent.createChooser(content, "选择照片");
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        try {
+                            ContentValues v = new ContentValues();
+                            v.put(MediaStore.Images.Media.DISPLAY_NAME, "wahaw-" + System.currentTimeMillis() + ".jpg");
+                            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                            v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/wahaw");
+                            Uri out = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                            if (out != null) {
+                                Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                                cam.putExtra(MediaStore.EXTRA_OUTPUT, out);
+                                cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+                                cameraUri = out;
+                            }
+                        } catch (Exception ignored) {
+                            cameraUri = null; // 拍不了就只给选择器
+                        }
+                    }
+                    startActivityForResult(chooser, PICK_PHOTO);
+                    return true;
+                } catch (Exception e) {
+                    photoCallback = null;
+                    cameraUri = null;
+                    callback.onReceiveValue(null);
+                    return false;
                 }
             }
         });
@@ -210,6 +258,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PHOTO) {
+            handlePhotoResult(resultCode, data);
+            return;
+        }
         if (requestCode != PICK_FILE) {
             return;
         }
@@ -225,6 +277,33 @@ public class MainActivity extends Activity {
                 readPicked(uri);
             }
         }).start();
+    }
+
+    /** 选照片回来了：相册选的就用选中的；直接拍的用相机写入的那个地址 */
+    private void handlePhotoResult(int resultCode, Intent data) {
+        ValueCallback<Uri[]> cb = photoCallback;
+        photoCallback = null;
+        Uri picked = data != null ? data.getData() : null;
+        Uri cam = cameraUri;
+        cameraUri = null;
+        if (picked == null && resultCode == RESULT_OK && cam != null) {
+            picked = cam;
+        }
+        // 系统相机那条临时记录没用上（取消了，或者改从相册选了）就删掉
+        if (cam != null && picked != cam) {
+            try {
+                getContentResolver().delete(cam, null, null);
+            } catch (Exception ignored) {
+                // 删不掉就留着，不影响用户
+            }
+        }
+        if (cb != null) {
+            try {
+                cb.onReceiveValue(picked == null ? null : new Uri[]{picked});
+            } catch (Exception ignored) {
+                // 页面已经关了
+            }
+        }
     }
 
     private void readPicked(Uri uri) {
@@ -277,5 +356,9 @@ public class MainActivity extends Activity {
 
     void notifyReading() {
         send(Js.callback("onReading"));
+    }
+
+    void notifyOnline(String id, boolean ok, String text) {
+        send(Js.callback("onOnline", id, Boolean.valueOf(ok), text == null ? "" : text));
     }
 }

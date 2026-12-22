@@ -82,7 +82,10 @@ test('安装包：网页和 dist/index.html 逐字节相同，且带 App 桥', (
   assert.ok(html.includes('DietBridge'), '网页里没有 App 回调');
   assert.ok(html.includes('window.DietApp'), '网页里没有 App 桥');
   assert.ok(!/<script[^>]+src=/.test(html), '网页不应引用外部脚本');
-  assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(html), '网页里不应有网址');
+  // 网页里唯一的对外地址是联网搜索用的那一个（由 App 的 Java 代发，网页本身加载不了外网）
+  const urls = [...new Set(html.match(/https?:\/\/(?!www\.w3\.org)[^\s"'<>)]+/g) || [])];
+  assert.deepEqual(urls, ['https://search.openfoodfacts.org/search'], '网页里出现了不该有的网址');
+  assert.ok(!/https?:\/\/(?!www\.w3\.org)[^\s"'<>)]+/.test(html.replace('https://search.openfoodfacts.org/search', '')), '除搜索地址外不应有其他网址');
 });
 
 test('安装包：classes.dex 是合法的 dex', () => {
@@ -103,21 +106,23 @@ test('安装包：classes.dex 是合法的 dex', () => {
   assert.ok(arsc.includes(Buffer.from('wahaw', 'utf8').toString('latin1')), '资源表里的应用名称不是 UTF-8');
 });
 
-test('安装包：不申请任何权限', () => {
+test('安装包：只申请联网权限', () => {
   const text = out(tools.aapt2, ['dump', 'permissions', APK]);
-  assert.ok(!/uses-permission/.test(text), text);
-  assert.ok(!/android\.permission/.test(text), text);
+  const perms = [...text.matchAll(/uses-permission: name='([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(perms, ['android.permission.INTERNET'], text);
+  assert.ok(!/CAMERA|EXTERNAL_STORAGE|MEDIA_IMAGES|LOCATION/.test(text), '不应申请相机、存储、定位等权限');
 });
 
 test('安装包：包名、版本、系统要求、名称、入口', () => {
   const b = out(tools.aapt2, ['dump', 'badging', APK]);
-  assert.match(b, /package: name='local\.diettracker' versionCode='1' versionName='1\.0\.0'/);
+  assert.match(b, /package: name='local\.diettracker' versionCode='2' versionName='1\.1\.0'/);
   assert.match(b, /sdkVersion:'24'/);
   assert.match(b, /targetSdkVersion:'33'/);
   assert.match(b, /application-label:'wahaw'/);
   assert.match(b, /launchable-activity: name='local\.diettracker\.MainActivity'/);
   assert.ok(!/application-debuggable/.test(b), '不应带调试标记');
-  assert.ok(!/uses-permission/.test(b), 'badging 里不应出现权限');
+  assert.match(b, /uses-permission: name='android\.permission\.INTERNET'/, 'badging 里应有联网权限');
+  assert.equal((b.match(/uses-permission/g) || []).length, 1, 'badging 里只应有一条权限');
   // 只要求触屏，不要求电话、定位等
   assert.ok(!/android\.hardware\.(telephony|location|camera|microphone)/.test(b), b);
 });

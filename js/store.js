@@ -1,11 +1,11 @@
 /* 数据存取：localStorage 读写、饮食记录、体重、自定义食物、备份导入导出。 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./core.js'), require('./foods.js'));
+    module.exports = factory(require('./core.js'), require('./foods.js'), require('./chains.js'));
   } else {
-    root.Store = factory(root.Core, root.Foods);
+    root.Store = factory(root.Core, root.Foods, root.Chains);
   }
-})(typeof self !== 'undefined' ? self : this, function (Core, Foods) {
+})(typeof self !== 'undefined' ? self : this, function (Core, Foods, Chains) {
   'use strict';
 
   var KEY = 'diet-tracker-v1';
@@ -56,9 +56,13 @@
     return { meals: { breakfast: [], lunch: [], dinner: [], snack: [] }, burned: 0 };
   }
 
+  // 照片编号：小写字母和数字，最多 40 个（和 core.js 的规则一致）
+  var PHOTO_ID = /^[a-z0-9]{1,40}$/;
+
   function isValidEntry(e) {
     return (
       !!e && typeof e === 'object' && !Array.isArray(e) &&
+      (e.photo === undefined || (typeof e.photo === 'string' && PHOTO_ID.test(e.photo))) &&
       typeof e.name === 'string' && e.name.trim().length > 0 &&
       isNum(e.grams) && e.grams > 0 && e.grams <= MAX_GRAMS &&
       nonNeg(e.kcal) && e.kcal <= MAX_NUTRIENT &&
@@ -198,9 +202,15 @@
       return Object.prototype.hasOwnProperty.call(obj, key);
     }
 
+    // 内置食物 + 连锁店菜品（都算「基础食物」，可以改、可以恢复默认）
+    function baseFoods() {
+      return Foods.BUILTIN.concat(Chains.foods());
+    }
+
     function findBuiltin(id) {
-      for (var i = 0; i < Foods.BUILTIN.length; i++) {
-        if (Foods.BUILTIN[i].id === id) return Foods.BUILTIN[i];
+      var base = baseFoods();
+      for (var i = 0; i < base.length; i++) {
+        if (base[i].id === id) return base[i];
       }
       return null;
     }
@@ -267,6 +277,7 @@
         c: round1(data.c),
         f: round1(data.f),
       };
+      if (typeof data.photo === 'string') entry.photo = data.photo;
       ensureDay(date).meals[meal].push(entry);
       save();
       return clone(entry);
@@ -284,6 +295,12 @@
         ['foodId', 'name', 'grams', 'kcal', 'p', 'c', 'f'].forEach(function (k) {
           if (Object.prototype.hasOwnProperty.call(patch, k)) merged[k] = patch[k];
         });
+        // photo：传 null 或空串表示去掉照片；传别的必须是合法的编号
+        if (Object.prototype.hasOwnProperty.call(patch, 'photo')) {
+          if (patch.photo === null || patch.photo === '') delete merged.photo;
+          else if (typeof patch.photo === 'string' && PHOTO_ID.test(patch.photo)) merged.photo = patch.photo;
+          else return false;
+        }
         if (!isValidEntry(merged)) return false;
         merged.name = cleanName(merged.name);
         merged.grams = round1(merged.grams);
@@ -370,7 +387,7 @@
       if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
       var name = cleanName(data.name);
       if (!name) return null;
-      if (sameName(store.state.foods, name, null) || sameName(Foods.BUILTIN, name, null)) return null;
+      if (sameName(store.state.foods, name, null) || sameName(baseFoods(), name, null)) return null;
       var candidate = { name: name, kcal: toNum(data.kcal), p: toNum(data.p), c: toNum(data.c), f: toNum(data.f) };
       if (!isValidFood(candidate)) return null;
 
@@ -406,7 +423,7 @@
         f: Object.prototype.hasOwnProperty.call(patch, 'f') ? toNum(patch.f) : food.f,
       };
       if (!isValidFood(merged)) return false;
-      if (sameName(store.state.foods, merged.name, id) || sameName(Foods.BUILTIN, merged.name, id)) return false;
+      if (sameName(store.state.foods, merged.name, id) || sameName(baseFoods(), merged.name, id)) return false;
 
       // 单位：传了就必须是有效值，不能悄悄丢掉
       var unitName = food.unit ? food.unit.name : '份';
@@ -459,14 +476,11 @@
 
     store.allFoods = function () {
       var edits = store.state.foodEdits || {};
-      var builtin = Foods.BUILTIN.map(function (f) {
+      var builtin = baseFoods().map(function (f) {
         var e = edits[f.id];
         if (!e) return f;
-        // 内置食物被用户改过：返回改后的副本，原始表不动
-        return {
-          id: f.id,
-          name: f.name,
-          category: f.category,
+        // 基础食物被用户改过：返回改后的副本，原始表不动
+        return Object.assign({}, f, {
           kcal: e.kcal,
           p: e.p,
           c: e.c,
@@ -477,7 +491,7 @@
           },
           custom: false,
           edited: true,
-        };
+        });
       });
       return builtin.concat(store.state.foods);
     };

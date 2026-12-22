@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const Core = require('../js/core.js');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/app.js'];
+const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js'];
 const KEY = 'diet-tracker-v1';
 
 function fakeEl(id) {
@@ -100,6 +100,7 @@ function boot(opts) {
     scrollTo() {},
     addEventListener: (type, fn) => { winHandlers[type] = fn; },
   };
+  if (opts.fetch) ctx.fetch = opts.fetch;
   ctx.window = ctx;
   ctx.self = ctx;
   vm.createContext(ctx);
@@ -359,5 +360,68 @@ test('有 App：叠了两层抽屉时，返回键一次只关一层', () => {
 test('页面按顺序引入桥：bridge.js 在 app.js 之前', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const order = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['js/core.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/app.js']);
+  assert.deepEqual(order, ['js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js']);
+});
+
+// ---------- 有 App：联网取文本 ----------
+
+test('有 App：联网由 App 代发，结果从 onOnline 回来', async () => {
+  let asked = null;
+  const host = {
+    saveFile() { return true; },
+    pickFile() {},
+    onlineGet(url, id) { asked = { url, id }; },
+  };
+  const a = withSeed({ dietApp: host });
+  const p = a.ctx.Bridge.onlineGet('https://search.openfoodfacts.org/search?q=x');
+  assert.ok(asked && asked.url.startsWith('https://search.openfoodfacts.org/'), '应把地址交给 App');
+  assert.equal(typeof asked.id, 'string');
+  assert.equal(a.ctx.DietBridge.onOnline('不存在的编号', true, 'x'), false, '不认识的编号返回 false');
+  assert.equal(a.ctx.DietBridge.onOnline(asked.id, true, '{"hits":[]}'), true);
+  assert.equal(await p, '{"hits":[]}');
+  assert.equal(a.ctx.DietBridge.onOnline(asked.id, true, 'again'), false, '同一个编号只回一次');
+});
+
+test('有 App：联网失败时 Promise 被拒绝', async () => {
+  let asked = null;
+  const host = {
+    saveFile() { return true; },
+    pickFile() {},
+    onlineGet(url, id) { asked = { url, id }; },
+  };
+  const a = withSeed({ dietApp: host });
+  const p = a.ctx.Bridge.onlineGet('https://search.openfoodfacts.org/search?q=x');
+  a.ctx.DietBridge.onOnline(asked.id, false, '网络不通');
+  await assert.rejects(p, /网络不通/);
+  // 编号不复用：第二次是新编号
+  let asked2 = null;
+  a.ctx.DietApp.onlineGet = (url, id) => { asked2 = { url, id }; };
+  const p2 = a.ctx.Bridge.onlineGet('https://search.openfoodfacts.org/search?q=y');
+  assert.notEqual(asked2.id, asked.id);
+  a.ctx.DietBridge.onOnline(asked2.id, true, '');
+  assert.equal(await p2, '');
+});
+
+test('没有 App：联网走 fetch；fetch 不可用或返回错误时被拒绝', async () => {
+  const fetched = [];
+  const a = boot({ fetch: async (url) => { fetched.push(url); return { ok: true, status: 200, text: async () => 'body:' + url }; } });
+  assert.equal(await a.ctx.Bridge.onlineGet('https://example.test/x'), 'body:https://example.test/x');
+  assert.deepEqual(fetched, ['https://example.test/x']);
+  const b = boot({ fetch: async () => ({ ok: false, status: 503, text: async () => '' }) });
+  await assert.rejects(b.ctx.Bridge.onlineGet('https://example.test/x'));
+  const c = boot({});
+  await assert.rejects(c.ctx.Bridge.onlineGet('https://example.test/x'), '没有 fetch 时应拒绝');
+});
+
+test('有 App：注入了联网方法也不覆盖它', () => {
+  let called = 0;
+  const host = {
+    saveFile() { return true; },
+    pickFile() {},
+    onlineGet() { called++; },
+  };
+  const a = withSeed({ dietApp: host });
+  assert.deepEqual(Object.keys(a.ctx.DietApp).sort(), ['onlineGet', 'pickFile', 'saveFile'], '桥不往注入对象上加任何东西');
+  a.ctx.Bridge.onlineGet('https://search.openfoodfacts.org/search?q=x');
+  assert.equal(called, 1);
 });

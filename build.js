@@ -8,7 +8,7 @@ const ROOT = __dirname;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const base64 = (p) => fs.readFileSync(path.join(ROOT, p)).toString('base64');
 
-const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/app.js'];
+const SCRIPTS = ['js/core.js', 'js/foods.js', 'js/chains.js', 'js/store.js', 'js/chart.js', 'js/bridge.js', 'js/lookup.js', 'js/photos.js', 'js/app.js'];
 
 let html = read('index.html');
 

@@ -16,8 +16,8 @@ const KEYSTORE = path.join(__dirname, 'keystore.jks');
 const KEYSTORE_TXT = path.join(__dirname, 'keystore.txt');
 
 const PACKAGE = 'local.diettracker';
-const VERSION_CODE = 1;
-const VERSION_NAME = '1.0.0';
+const VERSION_CODE = 2;
+const VERSION_NAME = '1.1.0';
 const MIN_SDK = 24;
 const TARGET_SDK = 33;
 const ALIAS = 'diettracker';

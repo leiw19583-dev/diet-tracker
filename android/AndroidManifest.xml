@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 不申请任何权限；没有联网权限，所以应用本身无法访问网络。 -->
+<!-- 只申请联网权限：用来搜索食物的热量（只访问 Open Food Facts 的搜索服务，见 Online.java）。
+     不申请相机、存储等任何权限：拍照走系统相机，照片存在应用自己的目录里。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="local.diettracker">
+
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

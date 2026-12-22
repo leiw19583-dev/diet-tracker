@@ -450,6 +450,31 @@ h2, h3, p { margin: 0; }
   .ring-arc, .macro .m-bar b, .fab, .toast { transition: none; }
 }
 
+/* ---------- 联网搜索、连锁店、估算 ---------- */
+
+.online-tip { font-size: 13px; color: var(--muted); margin: 14px 2px 2px; line-height: 1.5; }
+.online-tip .btn-link { padding: 2px 6px; font-size: 13px; }
+.list-title .src { font-style: normal; font-weight: 500; color: var(--muted); margin-left: 6px; font-size: 12px; }
+.est-box { margin-top: 14px; }
+.est-box .btn-secondary { width: 100%; }
+.est-box .hint { margin: 8px 2px 0; }
+.est-parts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.portion-live .est-parts { grid-column: 1 / -1; }
+
+/* ---------- 照片 ---------- */
+
+.photo-row { margin-top: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.photo-add {
+  display: flex; align-items: center; gap: 6px;
+  border: 1px dashed var(--track); border-radius: 14px; padding: 11px 14px;
+  font-size: 15px; font-weight: 600; color: var(--blue); cursor: pointer;
+}
+.photo-add small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.photo-loading { font-size: 13px; color: var(--muted); }
+.photo-prev { max-width: 100%; max-height: 220px; border-radius: 14px; display: block; object-fit: cover; }
+.photo-row .btn-link { padding: 6px 4px; font-size: 14px; }
+.e-photo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: var(--soft); }
+
 @media (min-width: 520px) {
   body { padding-top: 0; }
   .app { padding-top: 18px; }

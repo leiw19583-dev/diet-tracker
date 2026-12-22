@@ -10,8 +10,8 @@ const ORIGIN = 'https://example.com';
 const CACHE = 'diet-tracker-v1';
 const SW_CODE = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
 const FILES = [
-  './', './index.html', './css/style.css', './js/core.js', './js/foods.js', './js/store.js',
-  './js/chart.js', './js/bridge.js', './js/app.js', './manifest.webmanifest',
+  './', './index.html', './css/style.css', './js/core.js', './js/foods.js', './js/chains.js', './js/store.js',
+  './js/chart.js', './js/bridge.js', './js/lookup.js', './js/photos.js', './js/app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png',
 ];
 const abs = (p) => new URL(p, ORIGIN).href;

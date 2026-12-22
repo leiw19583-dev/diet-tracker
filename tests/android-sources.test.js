@@ -22,6 +22,8 @@ const JAVA = [
   'src/local/diettracker/PendingScripts.java',
   'src/local/diettracker/BackupText.java',
   'src/local/diettracker/Js.java',
+  'src/local/diettracker/Online.java',
+  'src/local/diettracker/Photos.java',
 ];
 
 test('源文件：都存在', () => {
@@ -46,16 +48,18 @@ test('清单：包名、入口、只允许竖屏', () => {
   assert.match(m, /android:label="@string\/app_name"/);
 });
 
-test('清单：不申请任何权限，不带调试标记，不允许明文网络', () => {
+test('清单：只申请联网权限，不带调试标记，不允许明文网络', () => {
   const m = read(MANIFEST);
-  assert.ok(!/uses-permission/.test(m), '不应申请任何权限');
-  assert.ok(!/android\.permission\./.test(m), '不应出现 android.permission.*');
+  const perms = [...m.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual(perms, ['android.permission.INTERNET'], '只应有联网权限');
+  assert.ok(!/CAMERA|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|ACCESS_FINE_LOCATION/.test(m), '不应申请相机、存储、定位等权限');
   assert.ok(!/android:debuggable/.test(m), '不应带调试标记');
   assert.ok(!/usesCleartextTraffic/.test(m));
-  assert.ok(!/INTERNET/.test(m), '不应申请联网权限');
+  // 联网只走明文以外的地址：搜索地址是 https
+  assert.match(read('src/local/diettracker/Online.java'), /"https:\/\/"/, '搜索地址必须是 https');
 });
 
-test('清单：没有任何网址（不联网）', () => {
+test('清单：没有任何网址', () => {
   // 命名空间声明里的网址是安卓的固定写法，不算应用访问的地址
   const m = read(MANIFEST).replace(/xmlns:android="http:\/\/schemas\.android\.com\/apk\/res\/android"/g, '');
   assert.ok(!/https?:\/\//.test(m), '清单里不应出现网址');
@@ -65,7 +69,14 @@ test('Java：包名和类名对得上', () => {
   for (const f of JAVA) {
     const src = read(f);
     assert.match(src, /^package local\.diettracker;/m, f);
-    assert.ok(!/https?:\/\//.test(src), f + ' 里不应出现网址');
+    // 只有网址白名单那一处可以出现地址，而且只能是搜索服务
+    const urls = (src.match(/https?:\/\/[^"\s]+/g) || []).filter((u) => u !== 'https://"');
+    if (f.endsWith('Online.java')) {
+      assert.deepEqual(urls.filter((u) => !u.startsWith('https://"')), [], 'Online.java 里只应有搜索地址的拼接');
+      assert.match(src, /search\.openfoodfacts\.org/, '应写着搜索服务的域名');
+    } else {
+      assert.ok(!/https?:\/\//.test(src), f + ' 里不应出现网址');
+    }
   }
   assert.match(read(JAVA[0]), /public class MainActivity extends Activity/);
   assert.match(read(JAVA[1]), /public class Bridge/);
@@ -83,11 +94,40 @@ test('Java：桥的两个方法都带 @JavascriptInterface', () => {
   }
 });
 
-test('Java：桥不往页面里注入文件读写的原生能力之外的任何东西', () => {
+test('Java：桥只暴露这几个方法，每个都有 @JavascriptInterface', () => {
   const src = read(JAVA[1]);
   const methods = [...src.matchAll(/@JavascriptInterface\s*public\s+[\w<>\[\]]+\s+(\w+)\s*\(/g)].map((m) => m[1]).sort();
-  assert.deepEqual(methods, ['pickFile', 'saveFile']);
+  assert.deepEqual(methods, ['deletePhoto', 'listPhotos', 'loadPhoto', 'onlineGet', 'pickFile', 'saveFile', 'savePhoto']);
   assert.ok(!/exec\(|Runtime|ProcessBuilder|loadUrl\("javascript:/.test(src));
+});
+
+test('Java：联网只走白名单里的搜索服务', () => {
+  const bridge = read(JAVA[1]);
+  const online = read(JAVA[6]);
+  const main = read(JAVA[0]);
+  assert.match(bridge, /Online\.allowed\(url\)/, 'onlineGet 必须先过白名单');
+  assert.match(bridge, /new Thread\(/, '联网取数应在后台线程，不卡界面');
+  assert.match(bridge, /setConnectTimeout\(8000\)/, '应有连接超时');
+  assert.match(bridge, /setReadTimeout\(8000\)/, '应有读取超时');
+  assert.match(bridge, /setInstanceFollowRedirects\(false\)/, '不跟着跳转到别的地址');
+  assert.match(bridge, /Online\.readLimited\(/, '响应要有大小上限');
+  assert.match(bridge, /User-Agent/, '带上能认出 App 的 User-Agent');
+  assert.match(online, /HTTPS\/\/|https:\/\//i, '白名单用 https');
+  assert.ok(!/http:\/\//.test(online.replace('https://', '')), '不能有 http:// 的地址');
+  assert.match(main, /notifyOnline/);
+  assert.match(main, /Js\.callback\("onOnline"/, '取到内容应通过 onOnline 告诉网页');
+});
+
+test('Java：照片存在应用私有目录，文件选择器接管 input[type=file]', () => {
+  const bridge = read(JAVA[1]);
+  const main = read(JAVA[0]);
+  assert.match(bridge, /getFilesDir\(\), "photos"/, '照片存在应用私有目录');
+  assert.match(bridge, /Photos\.validId\(id\)/, '存、读、删之前都要核对编号');
+  assert.match(bridge, /Photos\.validData\(dataUrl\)/, '存之前核对数据形状');
+  assert.match(main, /setWebChromeClient/, '应接管网页里的文件选择框');
+  assert.match(main, /onShowFileChooser/);
+  assert.match(main, /ACTION_IMAGE_CAPTURE/, '新系统上可以直接拍照（系统相机，不需要权限）');
+  assert.ok(!/requestPermissions\(|checkSelfPermission\(/.test(main + bridge), '不应申请运行时权限');
 });
 
 test('Java：页面设置——开脚本、开本地存储、关掉跨文件访问', () => {

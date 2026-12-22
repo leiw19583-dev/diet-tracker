@@ -13,7 +13,7 @@ const { findJdk8 } = require('../android/build-apk.js');
 
 const ROOT = path.join(__dirname, '..');
 const A = path.join(ROOT, 'android', 'src', 'local', 'diettracker');
-const PURE = ['PendingScripts.java', 'BackupText.java', 'Js.java'];
+const PURE = ['PendingScripts.java', 'BackupText.java', 'Js.java', 'Online.java', 'Photos.java'];
 
 // 检查项的名字和输出全部用英文：JDK 8 的控制台按系统代码页输出，中文会变乱码
 const HARNESS = `package local.diettracker;
@@ -139,7 +139,50 @@ public class LogicHarness {
         check("back check: compares to true", Js.backCheck().endsWith("===true"));
         check("callback: guarded by window.DietBridge", Js.callback("onReading").startsWith("window.DietBridge&&window.DietBridge.onReading("));
 
+        // ---- 联网搜索的白名单 ----
+        check("online: search url allowed", Online.allowed("https://search.openfoodfacts.org/search?q=%E9%B8%A1%E8%9B%8B&page_size=20"));
+        check("online: plain host rejected", !Online.allowed("https://search.openfoodfacts.org/"));
+        check("online: other host rejected", !Online.allowed("https://example.com/search?q=x"));
+        check("online: lookalike host rejected", !Online.allowed("https://search.openfoodfacts.org.evil.com/search?q=x"));
+        check("online: http rejected", !Online.allowed("http://search.openfoodfacts.org/search?q=x"));
+        check("online: userinfo trick rejected", !Online.allowed("https://search.openfoodfacts.org@evil.com/search?q=x"));
+        check("online: space rejected", !Online.allowed("https://search.openfoodfacts.org/search?q=a b"));
+        check("online: newline rejected", !Online.allowed("https://search.openfoodfacts.org/search?q=a\\r\\nX: y"));
+        check("online: null rejected", !Online.allowed(null));
+        check("online: empty rejected", !Online.allowed(""));
+        byte[] body = repeat("a", 100).getBytes("UTF-8");
+        eq("online: read small body", Online.readLimited(new java.io.ByteArrayInputStream(body), 256), repeat("a", 100));
+        check("online: read over limit is null", Online.readLimited(new java.io.ByteArrayInputStream(body), 99) == null);
+        check("online: read at limit ok", Online.readLimited(new java.io.ByteArrayInputStream(body), 100) != null);
+        utf8Check(Online.readLimited(new java.io.ByteArrayInputStream("鸡蛋".getBytes("UTF-8")), 256), "online: utf8 kept");
+
+        // ---- 照片编号与数据 ----
+        check("photos: id ok", Photos.validId("pabc123"));
+        check("photos: id empty rejected", !Photos.validId(""));
+        check("photos: id uppercase rejected", !Photos.validId("Pabc"));
+        check("photos: id slash rejected", !Photos.validId("../x"));
+        check("photos: id dot rejected", !Photos.validId("a.jpg"));
+        check("photos: id long rejected", !Photos.validId(repeat("a", 41)));
+        check("photos: id 40 ok", Photos.validId(repeat("a", 40)));
+        check("photos: id null rejected", !Photos.validId(null));
+        eq("photos: file name", Photos.fileName("p1"), "p1.jpg");
+        check("photos: data url ok", Photos.validData("data:image/jpeg;base64,AAAA+/=="));
+        check("photos: png rejected", !Photos.validData("data:image/png;base64,AAAA"));
+        check("photos: not data url rejected", !Photos.validData("hello"));
+        check("photos: data with newline rejected", !Photos.validData("data:image/jpeg;base64,AA\\nAA"));
+        check("photos: empty data rejected", !Photos.validData("data:image/jpeg;base64,"));
+        check("photos: too big rejected", !Photos.validData("data:image/jpeg;base64," + repeat("A", Photos.MAX_DATA_URL)));
+        check("photos: null rejected", !Photos.validData(null));
+        eq("photos: json list", Photos.jsonList(java.util.Arrays.asList("p1", "p2")), "[\\"p1\\",\\"p2\\"]");
+        eq("photos: json list empty", Photos.jsonList(new java.util.ArrayList<String>()), "[]");
+        write(out + "/onOnline_ok.js", Js.callback("onOnline", "o1", Boolean.TRUE, "{\\"hits\\":[]}"));
+        write(out + "/onOnline_fail.js", Js.callback("onOnline", "o2", Boolean.FALSE, "网络不通"));
+
         System.out.println(fails == 0 ? "ALL PASS" : "HAS FAILURES");
+    }
+
+    static void utf8Check(String s, String name) {
+        check(name, s != null && s.length() == 2 && s.charAt(0) == 0x9E21 && s.charAt(1) == 0x86CB);
     }
 }
 `;
@@ -251,6 +294,14 @@ function runInPage(script, opts) {
     ctx.Bridge.on('reading', () => { calls.push(['reading']); return true; });
     ctx.Bridge.on('back', () => { calls.push(['back']); return opts.backResult === true; });
   }
+  // onOnline 不走 Bridge.on（它是网页调 App 的回调），包一层看收到的参数
+  if (!opts.noHandlers && ctx.DietBridge) {
+    const orig = ctx.DietBridge.onOnline;
+    ctx.DietBridge.onOnline = function (id, ok, text) {
+      calls.push(['online', id, ok, text]);
+      return orig ? orig(id, ok, text) : false;
+    };
+  }
   const value = vm.runInContext(script, ctx, { filename: 'from-app.js' });
   return { calls, value };
 }
@@ -259,7 +310,7 @@ test('Java 逻辑：编译后实际运行，没有检查项失败', () => {
   const r = compileAndRun();
   assert.deepEqual(r.failed, [], '有检查没过：\n' + r.lines.join('\n'));
   assert.equal(r.lines[r.lines.length - 1], 'ALL PASS');
-  assert.equal(r.okCount, 48, '应有 48 项检查都通过，实际 ' + r.okCount + '：\n' + r.lines.join('\n'));
+  assert.equal(r.okCount, 80, '应有 80 项检查都通过，实际 ' + r.okCount + '：\n' + r.lines.join('\n'));
 });
 
 test('文件名清理：结果与预期逐行一致', () => {
@@ -289,6 +340,8 @@ test('Java 拼出的脚本：网页收到的参数和 App 发的一致', () => {
     ['onFile.js', [['file', SAMPLE]]],
     ['onFileError.js', [['fileError', '无法读取这个文件']]],
     ['onReading.js', [['reading']]],
+    ['onOnline_ok.js', [['online', 'o1', true, '{"hits":[]}']]],
+    ['onOnline_fail.js', [['online', 'o2', false, '网络不通']]],
   ];
   for (const [file, expected] of cases) {
     const got = runInPage(script(file));

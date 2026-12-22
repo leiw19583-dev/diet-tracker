@@ -262,10 +262,14 @@
   // 记录的热量上限要容得下最大份量（5000 克食用油约 4.5 万大卡），否则会「能记、导回来被拒」。
   var LIMIT = { grams: 5000, nutrient: 50000, foodKcal: 1000, foodMacro: 100, weightMin: 30, weightMax: 300 };
 
+  // 照片编号（可选）：小写字母和数字，最多 40 个
+  var PHOTO_ID = /^[a-z0-9]{1,40}$/;
+
   function isEntry(e) {
     return (
       isPlainObject(e) &&
       typeof e.id === 'string' && e.id.length > 0 &&
+      (e.photo === undefined || (typeof e.photo === 'string' && PHOTO_ID.test(e.photo))) &&
       typeof e.name === 'string' && e.name.trim().length > 0 &&
       isNum(e.grams) && e.grams > 0 && e.grams <= LIMIT.grams &&
       isNonNeg(e.kcal) && e.kcal <= LIMIT.nutrient &&
@@ -368,6 +372,71 @@
       .replace(/'/g, '&#39;');
   }
 
+  // ---------- 按食物交换份估算 ----------
+  // 依据《中国居民膳食指南（2022）》配套的 T/CNSS 020-2023《食物交换份》：1 个交换份约 90 千卡。
+  // 每份重量：谷薯杂豆类 25 克（生重），蔬菜类 250 克，水果类 150 克，畜禽肉蛋类 50 克，
+  // 水产品类 90 克，大豆类 20 克，奶及制品类 150 克，坚果类 20 克，油脂类 10 克。
+  // 中国营养学会的科普页另外给出：馒头 35 克、土豆 125 克约 1 份；熟米饭、熟面条按生重的 3 倍算 75 克（本书的近似值）。
+  var EXCHANGE_KCAL = 90;
+  var EXCHANGE = [
+    { key: 'oil', name: '油脂类', grams: 10, kw: ['油', '黄油', '猪油', '奶油', '植物油', '橄榄油', '香油', '麻油'] },
+    { key: 'nut', name: '坚果类', grams: 20, kw: ['坚果', '花生', '核桃', '杏仁', '腰果', '瓜子', '葵花籽', '芝麻', '松子', '开心果', '榛子', '巴旦木', '栗子'] },
+    { key: 'dairy', name: '奶及制品类', grams: 150, kw: ['奶', '奶酪', '芝士', '炼乳'] },
+    { key: 'soy', name: '大豆类', grams: 20, kw: ['豆腐', '豆浆', '豆干', '豆皮', '腐竹', '黄豆', '黑豆', '毛豆', '千张', '素鸡', '腐乳', '纳豆', '豆豉'] },
+    { key: 'fish', name: '水产品类', grams: 90, kw: ['鱼', '虾', '蟹', '贝', '蛤', '牡蛎', '生蚝', '鱿鱼', '墨鱼', '海参', '海蜇', '螺', '鳗', '鳝'] },
+    { key: 'meat', name: '畜禽肉蛋类', grams: 50, kw: ['肉', '牛肉', '羊肉', '猪肉', '鸡肉', '鸭肉', '鹅肉', '牛排', '鸡腿', '鸡翅', '鸡胸', '鸭腿', '排骨', '里脊', '牛腩', '培根', '火腿', '香肠', '腊肠', '蛋'] },
+    { key: 'fruit', name: '水果类', grams: 150, kw: ['水果', '苹果', '梨', '桃', '葡萄', '提子', '香蕉', '橙', '橘', '桔', '柚', '柠檬', '芒果', '菠萝', '凤梨', '荔枝', '龙眼', '樱桃', '车厘子', '草莓', '蓝莓', '树莓', '猕猴桃', '奇异果', '火龙果', '哈密瓜', '西瓜', '香瓜', '甜瓜', '木瓜', '石榴', '柿子', '枣', '杏', '李', '梅', '山楂', '榴莲', '椰子', '无花果'] },
+    { key: 'veg', name: '蔬菜类', grams: 250, kw: ['蔬菜', '青菜', '白菜', '菠菜', '生菜', '油麦菜', '芹菜', '韭菜', '西兰花', '花菜', '菜花', '黄瓜', '冬瓜', '南瓜', '苦瓜', '丝瓜', '西葫芦', '茄子', '番茄', '西红柿', '萝卜', '豆角', '四季豆', '豇豆', '豌豆', '青椒', '辣椒', '彩椒', '椒', '洋葱', '葱', '姜', '蒜', '菇', '木耳', '银耳', '海带', '紫菜', '笋', '藕', '豆芽', '空心菜', '上海青', '娃娃菜', '包菜', '卷心菜', '甘蓝', '秋葵', '香菜', '茼蒿', '菜'] },
+    { key: 'staple', name: '谷薯杂豆类', grams: 25, kw: ['饭', '粥', '面', '粉', '米', '麦', '燕麦', '荞麦', '馒头', '饼', '面包', '年糕', '玉米', '薯', '土豆', '山药', '芋', '豆沙', '红豆', '绿豆', '芸豆'] },
+  ];
+  // 谷薯类常见熟食每份的重量和生重不同，先按这张表认，认不到再按生重 25 克
+  var EXCHANGE_COOKED = [
+    { key: 'staple', name: '谷薯杂豆类（薯类、玉米）', grams: 125, kw: ['土豆', '马铃薯', '红薯', '紫薯', '山药', '芋头', '芋', '玉米'] },
+    { key: 'staple', name: '谷薯杂豆类（馒头、面包、饼）', grams: 35, kw: ['馒头', '花卷', '面包', '烧饼', '烙饼', '煎饼', '油条', '蛋糕', '饼', '包子', '饺子', '馄饨', '汤圆'] },
+    { key: 'staple', name: '谷薯杂豆类（熟米饭、面条）', grams: 75, kw: ['饭', '粥', '面', '粉', '米线', '米粉', '河粉', '粉丝', '凉皮', '肠粉', '年糕'] },
+  ];
+
+  function hasKw(text, kw) {
+    for (var i = 0; i < kw.length; i++) if (text.indexOf(kw[i]) !== -1) return true;
+    return false;
+  }
+
+  // 按名称里的关键词归类，粗略估算热量。认不出类别、份量不对时返回 null。
+  // 名称里同时出现几类（如「番茄炒蛋」）时，份量平分给这几类。
+  function exchangeEstimate(name, grams) {
+    var text = typeof name === 'string' ? name : '';
+    var g = num(grams, NaN);
+    if (!text || !(g > 0 && g <= 5000)) return null;
+    var hits = [];
+    var i, j;
+    for (i = 0; i < EXCHANGE_COOKED.length; i++) {
+      if (hasKw(text, EXCHANGE_COOKED[i].kw)) { hits.push(EXCHANGE_COOKED[i]); break; }
+    }
+    for (i = 0; i < EXCHANGE.length; i++) {
+      var c = EXCHANGE[i];
+      if (c.key === 'staple') {
+        if (!hits.length && hasKw(text, c.kw)) hits.push(c);
+        continue;
+      }
+      if (hasKw(text, c.kw)) hits.push(c);
+    }
+    // 油类只在没有别的类别时才算：油条、奶油这类词里有「油」，但不是油
+    if (hits.length > 1) {
+      var noOil = hits.filter(function (h) { return h.key !== 'oil'; });
+      if (noOil.length) hits = noOil;
+    }
+    if (!hits.length) return null;
+    var share = g / hits.length;
+    var kcal = 0;
+    var parts = [];
+    for (j = 0; j < hits.length; j++) {
+      var k = share / hits[j].grams * EXCHANGE_KCAL;
+      kcal += k;
+      parts.push({ key: hits[j].key, name: hits[j].name, grams: round1(share), kcal: round1(k) });
+    }
+    return { kcal: round1(kcal), parts: parts };
+  }
+
   return {
     MEALS: MEALS,
     MEAL_KEYS: MEAL_KEYS,
@@ -391,6 +460,9 @@
     weightSeries: weightSeries,
     weightChange: weightChange,
     validateBackup: validateBackup,
+    EXCHANGE_KCAL: EXCHANGE_KCAL,
+    EXCHANGE: EXCHANGE,
+    exchangeEstimate: exchangeEstimate,
     esc: esc,
   };
 });
