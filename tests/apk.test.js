@@ -82,10 +82,17 @@ test('安装包：网页和 dist/index.html 逐字节相同，且带 App 桥', (
   assert.ok(html.includes('DietBridge'), '网页里没有 App 回调');
   assert.ok(html.includes('window.DietApp'), '网页里没有 App 桥');
   assert.ok(!/<script[^>]+src=/.test(html), '网页不应引用外部脚本');
-  // 网页里唯一的对外地址是联网搜索用的那一个（由 App 的 Java 代发，网页本身加载不了外网）
-  const urls = [...new Set(html.match(/https?:\/\/(?!www\.w3\.org)[^\s"'<>)]+/g) || [])];
-  assert.deepEqual(urls, ['https://search.openfoodfacts.org/search'], '网页里出现了不该有的网址');
-  assert.ok(!/https?:\/\/(?!www\.w3\.org)[^\s"'<>)]+/.test(html.replace('https://search.openfoodfacts.org/search', '')), '除搜索地址外不应有其他网址');
+  // 网页里出现的对外地址只有三种：联网搜索用的搜索服务（由 App 的 Java 代发，网页本身加载不了外网），
+  // 以及连锁店数据的来源链接（只作为文字显示，网页不会去加载）
+  const urls = html.match(/https?:\/\/(?!www\.w3\.org)[^\s"'<>)]+/g) || [];
+  const allowedHosts = ['search.openfoodfacts.org', 'www.mcdonalds.com.cn', 'www.lkcoffee.com'];
+  for (const u of urls) {
+    const host = new URL(u).host;
+    assert.ok(allowedHosts.includes(host), '网页里出现了不该有的网址：' + u);
+  }
+  assert.ok(urls.includes('https://search.openfoodfacts.org/search'), '应有搜索地址');
+  // 只有搜索地址是联网用的；来源链接是数据，不该出现在 fetch/onlineGet 调用里
+  assert.ok(!/onlineGet\([^)]*(mcdonalds|lkcoffee)/.test(html), '官方来源链接不应被拿来联网');
 });
 
 test('安装包：classes.dex 是合法的 dex', () => {

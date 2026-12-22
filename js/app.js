@@ -354,8 +354,17 @@
   function searchFoods(q) {
     var lower = q.toLowerCase();
     var usage = store.state.foodUsage;
-    return store.allFoods()
-      .filter(function (f) { return f.name.toLowerCase().indexOf(lower) !== -1; })
+    var all = store.allFoods();
+    var hit = all.filter(function (f) { return f.name.toLowerCase().indexOf(lower) !== -1; });
+    if (!hit.length && lower.length >= 3) {
+      // 直接搜不到时放宽一点：查询里的每个字都在名字里就算（比如「鸡腿饭」找得到「照烧鸡腿肉石锅拌饭」）
+      var chars = lower.split('');
+      hit = all.filter(function (f) {
+        var n = f.name.toLowerCase();
+        return chars.every(function (ch) { return n.indexOf(ch) !== -1; });
+      });
+    }
+    return hit
       .sort(function (a, b) {
         var sa = a.name.indexOf(q) === 0 ? 0 : 1;
         var sb = b.name.indexOf(q) === 0 ? 0 : 1;
@@ -1174,7 +1183,17 @@
       body: function () {
         var html = '';
         if (!isNew && !isCustom) {
-          html += '<p class="hint" style="margin-top:0">这是内置食物。改动只影响你这份，可以随时恢复默认。</p>';
+          var chainNote = food && food.chain
+            ? (food.chain.origin === 'official'
+              ? '这是连锁店的菜品（官方数值，' + esc(food.chain.date) + ' 取自品牌官网）。改动只影响你这份，可以随时恢复默认。'
+              : '这是连锁店的菜品（按配料估算）。改动只影响你这份，可以随时恢复默认。')
+            : '这是内置食物。改动只影响你这份，可以随时恢复默认。';
+          html += '<p class="hint" style="margin-top:0">' + chainNote + '</p>';
+          if (food && food.chain) {
+            html += food.chain.origin === 'official'
+              ? '<p class="hint">来源：' + esc(food.chain.url) + '</p>'
+              : '<p class="hint">配料：' + esc(food.chain.parts.map(function (p) { return p.name + ' ' + n1(p.grams) + ' 克'; }).join(' + ')) + '</p>';
+          }
         }
         if (isNew || isCustom) html += field('名称', 'f-name', st.name, '', null, { text: true, input: 'f-name', placeholder: '比如 自制酸奶', wide: true });
         html += '<p class="hint">每 100 克的营养成分</p>';
