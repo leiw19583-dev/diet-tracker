@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { before } = require('node:test');
+const { before, after } = require('node:test');
 const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 
@@ -15,10 +15,19 @@ const exists = (p) => fs.existsSync(path.join(ROOT, p));
 // 各测试文件是并行跑的，dist/index.html 会被别的测试重新生成。
 // 这里自己打包一份到临时文件，不依赖别的测试，也就不受先后顺序影响。
 let built;
+let workDir;
 before(() => {
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'diet-build-')), 'index.html');
+  workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'diet-build-'));
+  const out = path.join(workDir, 'index.html');
   execFileSync(process.execPath, [path.join(ROOT, 'build.js'), out], { encoding: 'utf8' });
   built = fs.readFileSync(out, 'utf8');
+});
+after(() => {
+  // 测试结束删掉临时目录，否则每跑一次就在系统临时目录里留一个。
+  // 这台电脑的 Node 上 rmSync 对单个文件会悄悄失败，所以先 unlink 再 rmdir。
+  if (!workDir) return;
+  try { fs.unlinkSync(path.join(workDir, 'index.html')); } catch (e) { /* 已不存在 */ }
+  try { fs.rmdirSync(workDir); } catch (e) { /* 已不存在 */ }
 });
 
 function pngInfo(file) {
