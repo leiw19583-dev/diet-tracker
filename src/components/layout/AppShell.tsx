@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   Camera,
+  ChefHat,
   Moon,
   Palette,
   Settings,
@@ -19,6 +20,7 @@ import { CompanionSidebarCard } from '../../features/companion/CompanionEdgeTrig
 
 const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof UtensilsCrossed }> = [
   { id: 'today', label: '今日', icon: UtensilsCrossed },
+  { id: 'recipes', label: '减脂餐', icon: ChefHat },
   { id: 'trends', label: '趋势', icon: TrendingDown },
   { id: 'foods', label: '食物库', icon: BookOpen },
   { id: 'settings', label: '我的', icon: Settings },
@@ -150,13 +152,13 @@ export function AppShell({
         </div>
       </main>
 
-      {/* 手机端 4+1 居中拍照 C 位底部栏（彻底告别遮挡列表的悬浮加号） */}
+      {/* 手机端底部栏：5 大主模块（今日/减脂餐/趋势/食物库/我的）+ 右手拇指区一键拍一餐 */}
       <nav
         aria-label="移动端主导航"
-        className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-border/60 bg-surface/92 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-border/60 bg-surface/94 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-1.5 pb-2">
-          {NAV_ITEMS.slice(0, 2).map((item) => {
+        <div className="mx-auto grid max-w-lg grid-cols-6 items-end px-1 pt-1.5 pb-2">
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
@@ -165,7 +167,7 @@ export function AppShell({
                 type="button"
                 onClick={() => handleNav(item.id)}
                 className={cn(
-                  'flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold transition cursor-pointer',
+                  'flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold whitespace-nowrap transition cursor-pointer',
                   active ? 'text-avocado' : 'text-muted',
                 )}
               >
@@ -175,40 +177,21 @@ export function AppShell({
             );
           })}
 
-          {/* 居中凸起 C 位拍照识餐按钮 */}
-          <div className="flex flex-col items-center -mt-6">
+          {/* 右手拇指黄金区：一键拍照识热量 */}
+          <div className="flex flex-col items-center -mt-3">
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={handleSnap}
               aria-label="拍照识别热量"
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-egg-yolk text-white shadow-lg ring-4 ring-surface cursor-pointer dark:text-[#1b1404]"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-egg-yolk text-white shadow-md ring-2 ring-surface cursor-pointer dark:text-[#1b1404]"
             >
-              <Camera className="h-6 w-6 stroke-[2.3]" />
+              <Camera className="h-5 w-5 stroke-[2.3]" />
             </motion.button>
-            <span className="mt-1 text-[11px] font-bold text-egg-yolk">
+            <span className="mt-0.5 text-[10px] font-bold text-egg-yolk whitespace-nowrap">
               拍一餐
             </span>
           </div>
-
-          {NAV_ITEMS.slice(2).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNav(item.id)}
-                className={cn(
-                  'flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold transition cursor-pointer',
-                  active ? 'text-avocado' : 'text-muted',
-                )}
-              >
-                <Icon className={cn('h-5 w-5', active && 'stroke-[2.3]')} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
         </div>
       </nav>
 

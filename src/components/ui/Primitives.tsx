@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { pushBackHandler } from '../../platform/backStack';
 
 export function cn(...inputs: Array<string | false | null | undefined>): string {
   return twMerge(clsx(inputs));
@@ -152,7 +153,9 @@ export function ModalSheet({
     window.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const unregisterBack = pushBackHandler(onClose);
     return () => {
+      unregisterBack();
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };

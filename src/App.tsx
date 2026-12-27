@@ -3,10 +3,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { getProfile } from './storage/db';
 import { defaultProfile } from './domain/nutrition/calculator';
+import { runTopBackHandler } from './platform/backStack';
 import { useAppStore } from './store/useAppStore';
 import { AppShell } from './components/layout/AppShell';
 import { OnboardingModal } from './features/onboarding/OnboardingModal';
 import { TodayPage } from './features/today/TodayPage';
+import { RecipesPage } from './features/recipes/RecipesPage';
 import { TrendsPage } from './features/trends/TrendsPage';
 import { FoodsPage } from './features/foods/FoodsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -25,6 +27,11 @@ declare global {
 export function App() {
   const { tab, theme } = useAppStore();
   const profile = useLiveQuery(() => getProfile(), []);
+
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [tab]);
   const [systemDark, setSystemDark] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
@@ -56,6 +63,9 @@ export function App() {
   // 响应原生 Android 边缘侧滑返回 / 物理返回键：按层级关闭浮层，绝不意外退回桌面
   useEffect(() => {
     window.__wahawHandleBack = () => {
+      if (runTopBackHandler()) {
+        return true;
+      }
       const state = useAppStore.getState();
       if (state.snapOpen) {
         state.closeSnap();
@@ -102,6 +112,7 @@ export function App() {
             transition={{ duration: 0.16 }}
           >
             {tab === 'today' && <TodayPage profile={activeProfile} resolvedDark={resolvedDark} />}
+            {tab === 'recipes' && <RecipesPage profile={activeProfile} />}
             {tab === 'trends' && <TrendsPage profile={activeProfile} />}
             {tab === 'foods' && <FoodsPage />}
             {tab === 'settings' && <SettingsPage profile={activeProfile} />}

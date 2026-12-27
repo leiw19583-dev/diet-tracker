@@ -10,7 +10,7 @@ import type {
 import { AI_PROVIDER_PRESETS } from '../domain/vision/providers';
 import { todayStr } from '../domain/nutrition/dateUtils';
 
-export type NavTab = 'today' | 'trends' | 'foods' | 'settings';
+export type NavTab = 'today' | 'recipes' | 'trends' | 'foods' | 'settings';
 
 export interface ToastItem {
   id: number;

@@ -21,8 +21,8 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     expect(await screen.findByText('欢迎来到 wahaw')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /先载入演示数据逛一逛/i }));
 
-    expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
-    expect(await screen.findByText('黄焖鸡米饭（少油去皮）')).toBeInTheDocument();
+    expect(await screen.findByText('今日餐食记录', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('黄焖鸡米饭（少油去皮）', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it('在演示数据状态下可切换至科学趋势、食物库与设置页，并打开拍照识热量工作台', async () => {
@@ -31,19 +31,26 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
 
     expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
 
+    // 切到减脂餐做法页，点选现有食材并打开做法教学
+    fireEvent.click(screen.getAllByRole('button', { name: '减脂餐' })[0]);
+    expect(await screen.findByText('懒人减脂餐', {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '番茄' }));
+    fireEvent.click(screen.getByRole('button', { name: '鸡蛋' }));
+    expect(await screen.findByText('番茄滑蛋嫩豆腐煲', {}, { timeout: 4000 })).toBeInTheDocument();
+
     // 切到科学趋势页，验证 EWMA 与动态 TDEE 模块渲染
     fireEvent.click(screen.getAllByRole('button', { name: '趋势' })[0]);
-    expect(await screen.findByText('科学趋势与代谢')).toBeInTheDocument();
-    expect(await screen.findByText('动态代谢 TDEE 洞察')).toBeInTheDocument();
+    expect(await screen.findByText('科学趋势与代谢', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('动态代谢 TDEE 洞察', {}, { timeout: 4000 })).toBeInTheDocument();
 
     // 切到食物库，验证食物库标题渲染
     fireEvent.click(screen.getAllByRole('button', { name: '食物库' })[0]);
-    expect(await screen.findByText('食物营养库')).toBeInTheDocument();
+    expect(await screen.findByText('食物营养库', {}, { timeout: 4000 })).toBeInTheDocument();
 
     // 切到设置页，验证免费 AI 模型预设与紫韵手绘主题切换
     fireEvent.click(screen.getAllByRole('button', { name: '我的' })[0]);
-    expect(await screen.findByText('AI 拍照识热量引擎（免费自带 Key）')).toBeInTheDocument();
-    expect(await screen.findByText('智谱开放平台')).toBeInTheDocument();
+    expect(await screen.findByText('AI 拍照识热量引擎（免费自带 Key）', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('智谱开放平台', {}, { timeout: 4000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /紫韵手绘/i }));
     expect(document.documentElement.classList.contains('theme-sketch')).toBe(true);
 

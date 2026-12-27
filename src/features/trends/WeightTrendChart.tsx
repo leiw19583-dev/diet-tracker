@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { EwmaWeightPoint } from '../../domain/science/tdee';
 import { formatDateCN, formatShortDate } from '../../domain/nutrition/dateUtils';
 
@@ -10,9 +10,16 @@ interface WeightTrendChartProps {
 /**
  * 可触控交互 SVG 体重趋势图：
  * 同时绘制「实测散点」与「EWMA 平滑趋势曲线」，过滤日常水分波动焦虑。
+ * 采用 touch-pan-y + 方向判别：页面上下滑动 100% 流畅不卡顿，轻点或横向滑动才查看具体日期。
  */
 export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const touchRef = useRef<{
+    startX: number;
+    startY: number;
+    rect: DOMRect;
+    mode: 'pending' | 'scroll' | 'scrub';
+  } | null>(null);
 
   if (points.length === 0) {
     return (
@@ -32,7 +39,6 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
   if (targetWeight >= 30 && targetWeight <= 300) {
     const minData = Math.min(...allVals);
     const maxData = Math.max(...allVals);
-    // 只有目标体重离当前区间不太远时拉进坐标系，避免压缩折线细节
     if (Math.abs(targetWeight - minData) <= 12 || Math.abs(targetWeight - maxData) <= 12) {
       allVals.push(targetWeight);
     }
@@ -61,7 +67,7 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
   const focusIndex = activeIdx !== null && activeIdx < points.length ? activeIdx : points.length - 1;
   const focused = points[focusIndex];
 
-  const handlePointer = (clientX: number, rect: DOMRect) => {
+  const selectNearest = (clientX: number, rect: DOMRect) => {
     const relX = ((clientX - rect.left) / rect.width) * width;
     let best = 0;
     let bestDist = Infinity;
@@ -95,10 +101,55 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto select-none touch-none"
-        onPointerMove={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
-        onPointerDown={(e) => handlePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
-        onPointerLeave={() => setActiveIdx(null)}
+        className="w-full h-auto select-none touch-pan-y"
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse') {
+            selectNearest(e.clientX, e.currentTarget.getBoundingClientRect());
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1) return;
+          const t = e.touches[0];
+          touchRef.current = {
+            startX: t.clientX,
+            startY: t.clientY,
+            rect: e.currentTarget.getBoundingClientRect(),
+            mode: 'pending',
+          };
+        }}
+        onTouchMove={(e) => {
+          const st = touchRef.current;
+          if (!st || e.touches.length !== 1) return;
+          const t = e.touches[0];
+          const dx = t.clientX - st.startX;
+          const dy = t.clientY - st.startY;
+          if (st.mode === 'pending') {
+            if (Math.hypot(dx, dy) < 9) return;
+            // 只要存在纵向滚动意图，立刻放行页面滚动，不误触曲线日期
+            if (Math.abs(dy) >= Math.abs(dx) * 0.75) {
+              st.mode = 'scroll';
+              return;
+            }
+            st.mode = 'scrub';
+          }
+          if (st.mode === 'scrub') {
+            selectNearest(t.clientX, st.rect);
+          }
+        }}
+        onTouchEnd={() => {
+          const st = touchRef.current;
+          touchRef.current = null;
+          // 只有干净的轻点才切换焦点日期，滑动页面时绝不误触
+          if (st && st.mode === 'pending') {
+            selectNearest(st.startX, st.rect);
+          }
+        }}
+        onTouchCancel={() => {
+          touchRef.current = null;
+        }}
       >
         <defs>
           <linearGradient id="ewmaArea" x1="0" y1="0" x2="0" y2="1">
@@ -120,6 +171,7 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
                 y2={y}
                 stroke="var(--border-line)"
                 strokeWidth="1"
+                opacity="0.45"
               />
               <text
                 x={pad.left - 8}
@@ -237,9 +289,9 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
           <span className="h-2 w-4 rounded-full bg-avocado" />
           EWMA 平滑趋势线
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <span className="h-2.5 w-2.5 rounded-full border-2 border-muted bg-surface" />
-          每日实测散点
+          每日实测（轻点查值）
         </span>
       </div>
     </div>
