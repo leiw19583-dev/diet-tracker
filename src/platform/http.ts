@@ -32,11 +32,23 @@ export async function platformHttpJson(
 
   // 仅在真正运行于原生客户端且未注入测试 mock fetch 时走 CapacitorHttp
   if (!req.fetchImpl && Capacitor.isNativePlatform()) {
+    if (!headers.Accept && !headers.accept) headers.Accept = 'application/json';
+    if (!headers['User-Agent'] && !headers['user-agent']) {
+      headers['User-Agent'] = 'wahaw/2.0 (Android)';
+    }
+    // 预序列化为标准 JSON 字符串，避免 Android 原生 JSONObject 把 data:image/jpeg;base64 中的 "/" 转义成 "\/"
+    const serializedData =
+      req.body === undefined
+        ? undefined
+        : typeof req.body === 'string'
+          ? req.body
+          : JSON.stringify(req.body);
+
     const res = await CapacitorHttp.request({
       url: req.url,
       method,
       headers,
-      data: req.body,
+      data: serializedData,
       connectTimeout: timeoutMs,
       readTimeout: timeoutMs,
       responseType: 'json',

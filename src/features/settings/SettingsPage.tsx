@@ -20,6 +20,7 @@ import { todayStr } from '../../domain/nutrition/dateUtils';
 import {
   AI_PROVIDER_PRESETS,
   autoDetectFreeVisionModel,
+  detectKeyProviderMismatch,
   testAiProviderConnection,
 } from '../../domain/vision/providers';
 import { buildZipBackup, parseJsonBackupText, parseZipBackupBytes } from '../../domain/backup/zipBackup';
@@ -52,6 +53,7 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
 
   const goals = calcGoals(form);
   const activePreset = AI_PROVIDER_PRESETS.find((p) => p.id === aiConfig.provider);
+  const keyMismatchWarn = detectKeyProviderMismatch(aiConfig.provider, aiConfig.apiKey);
 
   const handleSaveProfile = async () => {
     await saveProfile(form);
@@ -235,6 +237,12 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                     </button>
                   </div>
                 </label>
+              )}
+
+              {keyMismatchWarn && (
+                <div className="rounded-xl bg-danger-soft/75 px-3 py-2 text-xs font-semibold text-danger">
+                  {keyMismatchWarn}
+                </div>
               )}
 
               {/* 官方免费视觉模型一键快捷选择 */}

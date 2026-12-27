@@ -4,6 +4,7 @@ import { CHAIN_FOODS } from '../data/chainFoods';
 import {
   analyzeFoodPhotoWithVlm,
   autoDetectFreeVisionModel,
+  detectKeyProviderMismatch,
   extractJsonObject,
   parseVisionJson,
 } from '../vision/providers';
@@ -129,8 +130,15 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     );
 
     expect(res.ok).toBe(true);
-    expect(res.matchedModel).toBe('glm-4v-flash');
+    expect(res.matchedModel).toBe('glm-4.1v-thinking-flash');
     expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('能检测出跨平台混填的 API Key 格式不匹配', () => {
+    expect(detectKeyProviderMismatch('siliconflow', 'b2af2508.secret123')).not.toBeNull();
+    expect(detectKeyProviderMismatch('zhipu', 'sk-abc123456')).not.toBeNull();
+    expect(detectKeyProviderMismatch('zhipu', 'b2af2508.secret123')).toBeNull();
+    expect(detectKeyProviderMismatch('siliconflow', 'sk-abc123456')).toBeNull();
   });
 
   it('拍照识别遇到 HTTP 429 [1305] 限流拥挤时自动容灾切换到备用免费模型', async () => {
@@ -178,9 +186,9 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     });
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(res.usedModel).toBe('glm-4v-flash');
+    expect(res.usedModel).toBe('glm-4.1v-thinking-flash');
     expect(res.raw.dishName).toBe('青椒肥肠盖饭');
-    expect(statusLog.some((s) => s.includes('glm-4v-flash'))).toBe(true);
+    expect(statusLog.some((s) => s.includes('glm-4.1v-thinking-flash'))).toBe(true);
   });
 });
 

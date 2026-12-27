@@ -18,6 +18,7 @@ interface AppUIState {
   theme: ThemeMode;
   weightRangeDays: 7 | 30 | 90;
   aiConfig: AiProviderConfig;
+  apiKeysByProvider: Partial<Record<AiProviderId, string>>;
   snapOpen: boolean;
   snapDefaultMeal: MealKey;
   snapInitialMode: 'camera' | 'barcode' | 'search';
@@ -59,6 +60,7 @@ export const useAppStore = create<AppUIState>()(
         baseUrl: DEFAULT_PRESET.baseUrl,
         model: DEFAULT_PRESET.defaultModel,
       },
+      apiKeysByProvider: {},
       snapOpen: false,
       snapDefaultMeal: defaultMealByHour(),
       snapInitialMode: 'camera',
@@ -69,16 +71,30 @@ export const useAppStore = create<AppUIState>()(
       setTheme: (theme) => set({ theme }),
       setWeightRangeDays: (weightRangeDays) => set({ weightRangeDays }),
       setAiConfig: (patch) =>
-        set((state) => ({
-          aiConfig: { ...state.aiConfig, ...patch },
-        })),
+        set((state) => {
+          const nextConfig = { ...state.aiConfig, ...patch };
+          const nextKeys = { ...state.apiKeysByProvider };
+          if (patch.apiKey !== undefined) {
+            nextKeys[nextConfig.provider] = patch.apiKey;
+          }
+          return {
+            aiConfig: nextConfig,
+            apiKeysByProvider: nextKeys,
+          };
+        }),
       selectAiProvider: (providerId) =>
         set((state) => {
           const preset = AI_PROVIDER_PRESETS.find((p) => p.id === providerId) ?? DEFAULT_PRESET;
+          // 保存当前平台的 Key，并恢复目标平台独立保存的 Key，彻底杜绝跨平台串台
+          const savedKeys = {
+            ...state.apiKeysByProvider,
+            [state.aiConfig.provider]: state.aiConfig.apiKey,
+          };
           return {
+            apiKeysByProvider: savedKeys,
             aiConfig: {
-              ...state.aiConfig,
               provider: preset.id,
+              apiKey: savedKeys[preset.id] ?? '',
               baseUrl: preset.baseUrl,
               model: preset.defaultModel,
             },
@@ -106,6 +122,7 @@ export const useAppStore = create<AppUIState>()(
         theme: state.theme,
         weightRangeDays: state.weightRangeDays,
         aiConfig: state.aiConfig,
+        apiKeysByProvider: state.apiKeysByProvider,
       }),
     },
   ),

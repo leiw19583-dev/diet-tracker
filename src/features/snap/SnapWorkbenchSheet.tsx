@@ -631,6 +631,9 @@ export function SnapWorkbenchSheet() {
                   />
                 )}
                 <div className="rounded-2xl border border-amber-500/30 bg-egg-yolk-soft/60 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                    <span>当前通道：{activePreset?.name ?? aiConfig.provider} · {aiConfig.model}</span>
+                  </div>
                   <div className="flex items-start gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>{errorMsg}</span>
@@ -646,35 +649,30 @@ export function SnapWorkbenchSheet() {
                         重试识别
                       </Button>
                     )}
-                    {photo &&
-                      hasAiReady &&
-                      aiConfig.provider === 'zhipu' &&
-                      /429|1305|访问量过大|超时/.test(errorMsg) && (
-                        <Button
-                          size="sm"
-                          variant="accent"
-                          onClick={() =>
-                            void runVlmPipeline(photo, userHint, {
-                              forceRefresh: true,
-                              overrideModel: 'glm-4v-plus',
-                            })
-                          }
-                        >
-                          用 GLM-4V-Plus 秒识（不排队）
-                        </Button>
-                      )}
-                    {!hasAiReady && (
+                    {photo && hasAiReady && aiConfig.provider === 'zhipu' && (
                       <Button
                         size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          closeSnap();
-                          setTab('settings');
-                        }}
+                        variant="accent"
+                        onClick={() =>
+                          void runVlmPipeline(photo, userHint, {
+                            forceRefresh: true,
+                            overrideModel: 'glm-4v-plus',
+                          })
+                        }
                       >
-                        去设置免费 API Key
+                        用 GLM-4V-Plus 秒识（不排队）
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        closeSnap();
+                        setTab('settings');
+                      }}
+                    >
+                      去设置切平台/模型
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => void runDemoPreview()}>
                       先看示例效果
                     </Button>

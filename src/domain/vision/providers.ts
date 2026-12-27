@@ -14,9 +14,9 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     defaultModel: 'glm-4.6v-flash',
     recommendedModels: [
       { id: 'glm-4.6v-flash', label: 'GLM-4.6V-Flash（免费推荐）', free: true },
-      { id: 'glm-4v-flash', label: 'GLM-4V-Flash（经典免费）', free: true },
       { id: 'glm-4.1v-thinking-flash', label: 'GLM-4.1V-Thinking-Flash（免费推理）', free: true },
       { id: 'glm-4v-plus', label: 'GLM-4V-Plus（高精度不排队）', free: false },
+      { id: 'glm-4.5v', label: 'GLM-4.5V（新一代高精度）', free: false },
     ],
     requiresKey: true,
     freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
@@ -175,6 +175,21 @@ export function parseVisionJson(rawText: string): VisionAnalysisRaw {
   return res.data;
 }
 
+export function detectKeyProviderMismatch(provider: AiProviderConfig['provider'], apiKey: string): string | null {
+  const k = apiKey.replace(/\s+/g, '');
+  if (!k) return null;
+  if (provider === 'siliconflow' && !k.startsWith('sk-')) {
+    return '硅基流动的密钥通常以 sk- 开头；你当前填的像是智谱密钥（含小数点），请切回「智谱开放平台」或更换硅基流动密钥。';
+  }
+  if (provider === 'zhipu' && k.startsWith('sk-')) {
+    return '智谱密钥通常是「一串字母数字.密钥」格式，不以 sk- 开头；如果你填的是硅基流动/OpenRouter 密钥，请先切换上方对应平台。';
+  }
+  if (provider === 'openrouter' && !k.startsWith('sk-or-')) {
+    return 'OpenRouter 密钥通常以 sk-or- 开头，请核对当前选中的平台是否正确。';
+  }
+  return null;
+}
+
 export interface AnalyzePhotoOptions {
   config: AiProviderConfig;
   imageDataUrl: string;
@@ -264,10 +279,11 @@ async function requestSingleVisionModel(
       headers['X-Title'] = 'wahaw';
     }
 
+    const isThinkingModel = /thinking/i.test(model);
     const reqBody: Record<string, unknown> = {
       model,
       temperature: 0.2,
-      max_tokens: 1200,
+      max_tokens: isThinkingModel ? 2048 : 1200,
       messages: [
         { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
         {
@@ -279,8 +295,8 @@ async function requestSingleVisionModel(
         },
       ],
     };
-    // 智谱 4.5 / 4.6 / 5.x 系列默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
-    if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
+    // 智谱 4.5 / 4.6 / 5.x 非纯思考模型默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
+    if (config.provider === 'zhipu' && !isThinkingModel && /(4\.5|4\.6|5\.)/i.test(model)) {
       reqBody.thinking = { type: 'disabled' };
     }
 
@@ -341,6 +357,10 @@ export async function analyzeFoodPhotoWithVlm(
   }
   if (preset?.requiresKey !== false && !cleanKey) {
     throw new Error('尚未配置 API Key，请前往「设置 → AI 拍照识图」填写免费 Key。');
+  }
+  const mismatch = detectKeyProviderMismatch(config.provider, cleanKey);
+  if (mismatch) {
+    throw new Error(mismatch);
   }
 
   // 构建同平台免费容灾队列：主模型排首位，后跟同平台其余标记为 free 的视觉模型
