@@ -198,9 +198,14 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
             {activePreset && (
               <div className="rounded-2xl bg-egg-yolk-soft/55 border border-amber-500/20 p-3.5 text-xs leading-relaxed space-y-2">
                 <p className="font-semibold text-ink">{activePreset.freeTierNote}</p>
-                <ol className="space-y-1 text-muted list-decimal list-inside">
+                <ol className="space-y-1.5 text-muted list-decimal list-inside">
                   {activePreset.keyGuideSteps.map((step, i) => (
-                    <li key={i}>{step}</li>
+                    <li
+                      key={i}
+                      className={cn(step.includes('避坑') && 'font-semibold text-ink')}
+                    >
+                      {step}
+                    </li>
                   ))}
                 </ol>
                 {activePreset.keyGuideUrl && (
@@ -240,7 +245,11 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                       type={showKey ? 'text' : 'password'}
                       value={aiConfig.apiKey}
                       onChange={(e) => setAiConfig({ apiKey: e.target.value })}
-                      placeholder="只需粘贴你复制的那一把 API Key"
+                      placeholder={
+                        aiConfig.provider === 'zhipu'
+                          ? '粘贴中间带小数点「.」的完整 API Key（勿填 API Key ID）'
+                          : '只需粘贴你复制的那一把 API Key'
+                      }
                       className="flex-1 bg-transparent font-mono text-xs text-ink outline-none"
                     />
                     <button

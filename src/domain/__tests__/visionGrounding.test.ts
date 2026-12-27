@@ -98,7 +98,7 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     const deepRes = await analyzeFoodPhotoWithVlm({
       config: {
         provider: 'zhipu',
-        apiKey: 'test-key-123',
+        apiKey: 'testkeyid.secret123',
         baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
         model: 'glm-4.6v-flash',
         thinkingMode: 'deep',
@@ -118,7 +118,7 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     await analyzeFoodPhotoWithVlm({
       config: {
         provider: 'zhipu',
-        apiKey: 'test-key-123',
+        apiKey: 'testkeyid.secret123',
         baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
         model: 'glm-4.6v-flash',
         thinkingMode: 'fast',
@@ -153,9 +153,10 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('能检测出跨平台混填的 API Key 格式不匹配', () => {
+  it('能检测出跨平台混填的 API Key 以及误复制的智谱 API Key ID', () => {
     expect(detectKeyProviderMismatch('siliconflow', 'b2af2508.secret123')).not.toBeNull();
     expect(detectKeyProviderMismatch('zhipu', 'sk-abc123456')).not.toBeNull();
+    expect(detectKeyProviderMismatch('zhipu', 'b2af2508faac40218093c9d8c9d5adc1')).toContain('API Key ID');
     expect(detectKeyProviderMismatch('zhipu', 'b2af2508.secret123')).toBeNull();
     expect(detectKeyProviderMismatch('siliconflow', 'sk-abc123456')).toBeNull();
   });

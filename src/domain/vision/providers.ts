@@ -23,9 +23,10 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     keyGuideUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
     financeOverviewUrl: 'https://bigmodel.cn/finance-center/finance/overview',
     keyGuideSteps: [
-      '登录智谱账号后，先在右上角「个人中心 → 实名认证」完成个人实名认证（免费、无需充值；未实名时 API Key 无法启用）',
-      '再点下方直达链接进入「API 密钥管理」页（不用逛模型广场）→ 点「添加新的 API Key」复制密钥',
-      '粘贴回下方输入框，点「一键自动探测免费模型」即可开拍！',
+      '登录智谱账号后，先点右上角菜单进入「个人中心 → 实名认证」完成个人实名（免费、无需充值；未实名时接口会被禁用）',
+      '点下方「直达 API 密钥页」进入「标准 API key」页 → 点击右上角蓝色「+ 新建API Key」→ 名称填 wahaw 并确认创建',
+      '【避坑！别复制成 API Key ID】手机端表格默认只露出左侧「API Key ID」；请把列表向左滑动点右侧「复制」，务必复制中间带英文小数点「.」的完整 API Key（形如 xxxx.yyyy）并妥善保存',
+      '粘贴回下方输入框，点「一键自动探测免费模型」看到绿色成功提示即可开拍和免费用 AI 厨神！',
     ],
   },
   {
@@ -184,6 +185,9 @@ export function detectKeyProviderMismatch(provider: AiProviderConfig['provider']
   }
   if (provider === 'zhipu' && k.startsWith('sk-')) {
     return '智谱密钥通常是「一串字母数字.密钥」格式，不以 sk- 开头；如果你填的是硅基流动/OpenRouter 密钥，请先切换上方对应平台。';
+  }
+  if (provider === 'zhipu' && k.length >= 12 && !k.includes('.')) {
+    return '你复制的像是「API Key ID」（缺少中间的英文小数点 .）！请回到智谱密钥页把表格向左滑，复制右侧带小数点「.」的完整 API Key。';
   }
   if (provider === 'openrouter' && !k.startsWith('sk-or-')) {
     return 'OpenRouter 密钥通常以 sk-or- 开头，请核对当前选中的平台是否正确。';
