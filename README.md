@@ -15,7 +15,7 @@ AI 视觉拆解 × 本地营养库确定性核验 · 免费 AI 厨神按冰箱�
 [![Stack](https://img.shields.io/badge/Stack-React%2019%20%2B%20Capacitor%207-7C5CBF)](#技术架构)
 [![Local-First](https://img.shields.io/badge/Data-100%25%20Local--First-F59E0B)](#隐私与数据来源说明)
 
-[下载最新 Android APK (v2.0.0)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [五大核心创新](#为什么选择-wahaw) · [1 分钟零费用上手](#1-分钟零费用上手指南) · [本地开发](#本地开发与打包)
+[下载最新 Android APK (v2.0.1)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [五大核心创新](#为什么选择-wahaw) · [1 分钟零费用上手](#1-分钟零费用上手指南) · [本地开发](#本地开发与打包)
 
 </div>
 
@@ -188,7 +188,8 @@ npm run build
 
 ## 版本演进
 
-- **`v2.0.0`**（当前最新）：全新 React 19 + Capacitor 7 跨端架构；AI 拍照深度思考估热量与本地营养库防幻觉核验；免费 `GLM-4-Flash` 懒人减脂餐定制台；左侧 1:1 跟手 84% 原创动漫伴侣抽屉（蛋宝 & 阿柴）；紫韵手绘 / 奶油浅色 / 深曜石三大主题；EWMA + 动态 TDEE；Android 15 原生安全区与返回键拦截。
+- **`v2.0.1`**（当前最新）：升级智谱 API Key 保姆级 4 步创建与手机端表格左滑防错复制指引，新增误填 `API Key ID` 智能拦截提示，并全面升级 GitHub 主页紫韵手绘真机实拍画廊。
+- **`v2.0.0`**：全新 React 19 + Capacitor 7 跨端架构；AI 拍照深度思考估热量与本地营养库防幻觉核验；免费 `GLM-4-Flash` 懒人减脂餐定制台；左侧 1:1 跟手 84% 原创动漫伴侣抽屉（蛋宝 & 阿柴）；紫韵手绘 / 奶油浅色 / 深曜石三大主题；EWMA + 动态 TDEE；Android 15 原生安全区与返回键拦截。
 - **`v1.1.0`**（[历史归档标签](https://github.com/leiw19583-dev/wahaw/tree/v1.1.0)）：首代轻量单文件离线记账版，内置连锁菜品库与食物交换份估算（v2.0 100% 兼容其 JSON 备份无损迁移）。
 
 ---
