@@ -1,102 +1,194 @@
-# wahaw v2.0 — 免费、离线优先、支持 AI 拍照估热量与伴侣养成的跨端减脂客户端
+<div align="center">
 
-> 不收费、不强制注册、数据留在你自己的设备里。拍一张餐桌照拆解热量、按冰箱现有食材免费定制懒人减脂餐，还有原创动漫伴侣陪你一起打卡自律。
+<img src="public/icons/icon-192.png" alt="wahaw 微笑鸡蛋图标" width="88" height="88" />
 
----
+# wahaw
 
-## 核心特性
+**免费、离线优先、自带防幻觉 AI 拍照估热量与原创动漫伴侣养成的跨端减脂客户端**
 
-### 1. 拍照识别大概热量（Vision-to-Nutrition Grounding）
-- **防幻觉端云协同架构**：多模态视觉模型负责「识别菜品、烹饪油量等级、拆解食材与参考估重区间」，最终热量与三大营养素由客户端内置的 **289 种基础食材 + 208 条连锁菜品 + T/CNSS 020-2023 食物交换份** 进行确定性核算，避免大模型手算瞎编。
-- **深度思考 / 极速双模式**：默认开启「深度思考 · 更准」（支持展开查看 AI 估重推理过程、120 秒充裕超时与实时读秒），也可一键切换「极速直出 · 更快」。
-- **人机协同微调**：识别后展示估算区间（如 `约 560–650 大卡`）、每项食材的实时克数滑块、以及中餐最关键的「少油 / 正常 / 重油」一键校正档位。
-- **多厂商免费 BYOK + 自动容灾 + 本地私密运行**：
-  - **智谱开放平台**（国内直连免费额度：`glm-4.6v-flash` / `glm-4.1v-thinking-flash` 自动容灾，可选 `glm-4v-plus` 直连）
-  - **硅基流动 SiliconFlow**（`Qwen/Qwen2.5-VL-7B-Instruct` 等）
-  - **Google Gemini**（`gemini-2.5-flash`）
-  - **OpenRouter** 开源视觉路由
-  - **本机 / 局域网 Ollama**（`qwen2.5vl:7b` / `gemma3:4b`，零出网、永久免费）
-- **无 Key / 离线优雅降级**：不填任何 API Key 依然支持离线菜名规则拆解、包装条码扫码与本地 497+ 食物库极速搜索。
+AI 视觉拆解 × 本地营养库确定性核验 · 免费 AI 厨神按冰箱定制减脂餐 · 1:1 跟手左侧伴侣抽屉 · 紫韵手绘手账风
 
-### 2. 懒人减脂餐定制台（按手头食材设计 + 精准算热量）
-- **按现有食材定制**：自由输入或 1 秒点选你冰箱里现有的食材，自动结合「今日剩余热量预算」量身定制 5–15 分钟懒人做法，并由本地营养库精准核算总热量与蛋白质/碳水/脂肪。
-- **透明免费模型**：智谱默认自动调用官方永久免费的高速文本模型 **`GLM-4-Flash`**（备用 `GLM-4.5-Flash`，不消耗账户充值余额）；硅基流动自动使用免费开源模型 `Qwen2.5-7B-Instruct`；本机 Ollama 离线永久免费。
-- **零权限外部助手导入**：支持一键复制减脂提问词去问小布 / 小V / 小爱 / 豆包，或粘贴小红书菜谱正文，离线自动拆解步骤与食材克数并精准算热量。
-- **份量换算 & 一键入账**：支持 `0.7x 轻食份 / 1.0x 标准份 / 1.3x 饱腹份` 实时重算，步骤支持边做边打勾，做好后一键记入今日早/午/晚/加餐。
+[![License: MIT](https://img.shields.io/badge/License-MIT-7C5CBF.svg)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/leiw19583-dev/wahaw?label=Release&color=D47198)](https://github.com/leiw19583-dev/wahaw/releases/latest)
+[![CI](https://github.com/leiw19583-dev/wahaw/actions/workflows/ci.yml/badge.svg)](https://github.com/leiw19583-dev/wahaw/actions/workflows/ci.yml)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20%28API%2024%E2%80%9335%29-2F855A?logo=android&logoColor=white)](android/app/build.gradle)
+[![Stack](https://img.shields.io/badge/Stack-React%2019%20%2B%20Capacitor%207-7C5CBF)](#技术架构)
+[![Local-First](https://img.shields.io/badge/Data-100%25%20Local--First-F59E0B)](#隐私与数据来源说明)
 
-### 3. 主屏左滑 1:1 跟手「元气伴侣养成副屏」（100% 原创零侵权）
-- **双原创动漫角色自由切换**：延续品牌基因的 **「蛋宝 · 元气微笑蛋精灵」** 与 **「阿柴 · Q版健身小柴搭子」**，均定制 4 套高清多形态动态立绘（日常 / 进化闪耀 / 吃撑软惩罚 / 运动元气），点击可摸头互动。
-- **双养成模式任选**：
-  - **治愈成长 · 不罚**：完成每日 4 项联动任务自动累计经验、Lv.1–Lv.5 五阶进化并解锁徽章，偶尔超标温和鼓励不处罚。
-  - **铁血自律 · 奖惩**：净热量超标触发趣味吃撑形态、扣减元气盾并暂时封印徽章，同时生成「热量赎罪翻盘任务」（快走/慢跑/跳绳一键记消耗，抵消超标立即满血翻盘）。
-- **原生级手势体验**：仅在「今日」主屏支持向右 1:1 跟手拉出左侧 84% 伴侣抽屉，在其余页面绝不误触；已接入 Android 原生 `OnBackPressedCallback` 逐层关闭弹窗与抽屉，彻底杜绝边缘侧滑意外退出到桌面。
+[下载最新 Android APK (v2.0.0)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [五大核心创新](#为什么选择-wahaw) · [1 分钟零费用上手](#1-分钟零费用上手指南) · [本地开发](#本地开发与打包)
 
-### 4. 三大治愈系外观主题 + 对称 4+1 居中拍餐底栏
-- 内置 **奶油浅色**、**紫韵手绘（淡紫手账钢笔描边风）**、**深曜石暗色** 与 **跟随系统** 四档外观，Android 状态栏与导航栏底色随主题自动原生同步。
-- 手机端采用对称 **4+1 居中 C 位拍餐底栏**（`今日 · 减脂餐 · [拍一餐] · 趋势 · 我的`），每餐添加直达食物搜索，497+ 食物库管理收纳在「我的」页；桌面端自动切换为左侧导航 + Bento Grid 双栏看板。
-
-### 5. 科学减脂引擎（EWMA + 动态 TDEE）与 Local-First 隐私存储
-- **EWMA 平滑体重曲线**：采用 `touch-pan-y` 防误触交互，页面上下流畅滑动，轻点或横向拖查看每日实测散点与平滑趋势。
-- **动态代谢 TDEE 反推**：连续记录 7 天饮食与 5 次体重后，本地按能量守恒反推真实日均消耗并给出温和的热量建议。
-- **完整备份与旧版迁移**：基于 **Dexie.js v4（IndexedDB）** 本地存储，支持导出 **`.wahaw.zip` 含图完整备份**，并 100% 兼容一键导入旧版 `wahaw` v1.x 的 JSON 备份。
+</div>
 
 ---
 
-## 新手 1 分钟开启免费 AI 引擎（以智谱开放平台为例）
+## 真机实拍展示
 
-> **透明说明**：智谱平台所有模型共用同一把 API Key。拍照识图默认使用官方免费视觉模型 `glm-4.6v-flash`，减脂餐定制默认使用官方免费文本模型 `glm-4-flash`，**均不扣充值余额**。你也可以随时打开智谱财务总览核对账单。
+> 以下全部为 **Android 15 实机截图**（默认展示全新 **「紫韵手绘」** 淡紫手账主题，应用内同时提供 **奶油浅色** 与 **深曜石暗色** 随时切换）。
 
-1. **注册并完成个人实名认证（必做且免费）**：登录 [bigmodel.cn](https://bigmodel.cn/) → 右上角「个人中心 → 实名认证」完成个人认证（未实名时平台会禁用 API Key 调用）。
-2. **创建并复制一把 API Key**：直达 [智谱 API 密钥管理页](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) → 点「添加新的 API Key」复制密钥（也可随时前往 [智谱财务总览](https://bigmodel.cn/finance-center/finance/overview) 查看余额与 0 扣费账单）。
-3. **粘贴进 App 一键探测**：打开 `wahaw` → 底部「我的」→ 粘贴密钥 → 点 **「一键自动探测免费模型」** 通过即可开拍与免费定制减脂餐！
+### 核心工作流：今日看板 · AI 拍照拆解 · 油量与克数微调
+
+| 今日轻盈看板（对称 4+1 底栏） | AI 拍照拆解与本地库 100% 核验 | 烹调油量三档校正 + 克数实时滑块 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/01-today-sketch.webp" alt="今日主屏" width="250" /> | <img src="docs/screenshots/02-ai-photo-breakdown.webp" alt="AI拍照拆解热量" width="250" /> | <img src="docs/screenshots/03-ai-photo-sliders.webp" alt="油量校正与克数滑块" width="250" /> |
+| 240° 仪表盘热量环、微笑鸡蛋情绪反馈、饮水/体重快记；左上角实时展示伴侣情绪头像，右滑即可 1:1 跟手拉出伴侣抽屉。 | 结合餐具参照物估算食材克数区间（诚实展示上下限），全部营养素强制由本地 497+ 营养库确定性重算，拒绝大模型胡编热量。 | 针对中餐最大误差源提供「少油 / 正常 / 偏油」一键校正，支持逐项拖动滑块微调份量或手动补录配菜。 |
+
+### 伴侣养成 · 免费 AI 厨神定制 · 科学代谢趋势
+
+| 1:1 跟手左侧 84% 元气伴侣抽屉 | 懒人减脂餐定制（免费 GLM-4-Flash） | 分步做法教学 + 份量倍率重算 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/04-companion-drawer.webp" alt="左侧伴侣抽屉" width="250" /> | <img src="docs/screenshots/05-recipes-studio.webp" alt="懒人减脂餐定制台" width="250" /> | <img src="docs/screenshots/06-recipes-detail.webp" alt="减脂餐分步教学与精准热量" width="250" /> |
+| 仅在今日主屏右滑跟手拉出，右侧露出 16% 变暗主屏；支持治愈成长 / 铁血奖惩双模式，超标变圆滚滚并派发运动赎罪任务！ | 选好冰箱现有食材一键免费生成专属减脂餐；透明标注官方免费模型 0 扣费，同时支持零权限粘贴小布/豆包/小红书菜谱算热量。 | 支持 `0.7x 轻食 / 1.0x 标准 / 1.3x 饱腹` 实时重算克数与蛋碳脂，步骤可边做边打勾，做好一键记入今日餐次。 |
+
+### 科学趋势与透明零费用配置
+
+| EWMA 平滑体重曲线（防误触滚动） | 动态代谢 TDEE 反推 + 7 日柱图 | 智谱免费引导 + 财务总览一键核对 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/07-trends-ewma.webp" alt="EWMA体重平滑曲线" width="250" /> | <img src="docs/screenshots/08-trends-tdee.webp" alt="动态TDEE代谢反推" width="250" /> | <img src="docs/screenshots/09-settings-finance.webp" alt="免费API引导与财务总览" width="250" /> |
+| 自动过滤单日水分/盐分波动焦虑；采用 `touch-pan-y` 方向判别，上下滑动页面丝滑流畅、轻点才查看对应日期。 | 连续记录 7 天饮食与 5 次体重后，本地按能量守恒反推你的真实日消耗，比静态公式更贴合个人代谢。 | 内置 3 步实名与密钥引导，一键直达智谱「API 密钥页」与「财务总览」，随时核对免费模型 0 扣费账单。 |
 
 ---
 
-## 技术栈
+## 原创动漫伴侣图鉴（100% 原创零侵权）
 
-- **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4（兼容 Android WebView 91+） · Motion · Lucide Icons
-- **数据与状态**：Dexie.js v4 · Zustand v5 · Zod · MiniSearch · fflate
-- **跨端客户端**：Capacitor 7（Android 原生 HTTP / 相机 / 文件系统 / 触觉反馈 / 分享 / Edge-to-Edge 安全区与原生返回拦截）· `@zxing/browser` 条码扫码 · PWA
-- **质量与发版**：Vitest · Testing Library · fake-indexeddb · GitHub Actions 自动测试与构建 Android APK
+延展 wahaw 微笑鸡蛋视觉基因，内置 **「蛋宝」** 与 **「阿柴」** 两套原创日系 Q 版动漫伴侣与 8 张高清多形态动态立绘（512px WebP 全套仅占 131 KB，完全离线加载、零商业角色 SDK 依赖）：
+
+| 角色 | 日常元气 | 高阶闪耀进化 | 铁血超标软惩罚 | 运动赎罪翻盘 |
+| :---: | :---: | :---: | :---: | :---: |
+| **蛋宝**<br/><sub>元气微笑蛋精灵</sub> | <img src="src/assets/companion/egg_happy.webp" alt="蛋宝日常" width="110" /> | <img src="src/assets/companion/egg_evolved.webp" alt="蛋宝进化" width="110" /> | <img src="src/assets/companion/egg_chubby.webp" alt="蛋宝超标" width="110" /> | <img src="src/assets/companion/egg_workout.webp" alt="蛋宝运动" width="110" /> |
+| **阿柴**<br/><sub>Q版健身小柴搭子</sub> | <img src="src/assets/companion/shiba_happy.webp" alt="阿柴日常" width="110" /> | <img src="src/assets/companion/shiba_evolved.webp" alt="阿柴进化" width="110" /> | <img src="src/assets/companion/shiba_chubby.webp" alt="阿柴超标" width="110" /> | <img src="src/assets/companion/shiba_workout.webp" alt="阿柴运动" width="110" /> |
+
+- **治愈成长 · 不罚**：完成每日 4 项联动任务（饮食打卡、守住预算、优质蛋白、饮水/运动/称重）自动升级，Lv.1–Lv.5 五阶进化并解锁徽章，偶尔超标温和鼓励不处罚。
+- **铁血自律 · 奖惩**：今日净热量超标即变身圆滚滚委屈形态、扣减元气盾并暂时封印最高徽章；只需完成自动换算的 **「运动赎罪翻盘任务」**（快走 / 慢跑 / 跳绳一键记消耗），抵消超标后当场解除封印并额外奖励 `+30` 翻盘经验！
 
 ---
 
-## 本地运行与打包
+## 为什么选择 wahaw？
+
+市面上大多数减肥 App 要么满屏会员弹窗和云端强制登录，要么直接让大模型“拍脑袋报一个离谱总热量”。`wahaw v2.0` 从第一天起就按**「永久免费 + 本地隐私 + 防幻觉精准 + 情绪陪伴」**重新设计：
+
+| 对比维度 | 传统商业减肥 App | 纯大模型拍图小程序 | **wahaw v2.0** |
+| :--- | :--- | :--- | :--- |
+| **费用与账号** | 强制手机号登录、AI 拍照/趋势开会员 | 按次收费或限次订阅 | **完全免费开源、零强制账号、自带免费 Key / 离线均可用** |
+| **拍照估热量原理** | 黑盒识别或纯手动搜表 | 大模型直接手算总卡路里（极易瞎编） | **端云防幻觉 Grounding**：AI 只拆食材/克数/油量，**本地 497+ 库确定性核算** |
+| **中餐用油误差** | 经常忽略炒菜隐形油 | 难以可控调节 | **少油 / 正常 / 重油三档一键校正 + 每项克数实时滑块** |
+| **懒人吃什么** | 固定模板食谱、食材对不上冰箱 | 纯聊天文字、还要自己手算热量 | **按手头现有食材免费 `GLM-4-Flash` 定制 + 本地库精准算热量 + 一键入账** |
+| **长期坚持动力** | 枯燥数字表单，两周弃坑率极高 | 无养成陪伴机制 | **1:1 跟手左侧伴侣抽屉：治愈/铁血双模式 + 趣味软惩罚与运动赎罪翻盘** |
+| **数据归属与迁移** | 锁死在云端服务器 | 换号即丢失 | **100% 本地 IndexedDB**，支持 **`.wahaw.zip` 含照片整包备份** 与 v1.x 无损迁移 |
+
+---
+
+## 五大核心技术亮点
+
+### 1. Vision-to-Nutrition Grounding 防幻觉架构
+```mermaid
+flowchart LR
+    A["拍餐盘照片\n(本地压缩 768px + 防重哈希)"] --> B["免费 VLM 视觉模型\n(深度思考 / 极速双模式)"]
+    B --> C["结构化 JSON 拆解\n食材名 · 克数区间 · 烹调油档"]
+    C --> D["本地确定性校验引擎\n289 基础库 + 208 连锁库 + 交换份"]
+    D --> E["诚实热量区间 + 实时滑块\n+ 少油/正常/重油校正"]
+    E --> F["一键记入今日餐食\n同步触发伴侣成长任务"]
+```
+- **深度思考 / 极速双模式**：默认开启「深度思考 · 更准」（120 秒超时、4096 tokens、实时读秒、可折叠查看 `reasoning_content` 推理过程），也可随时切换「极速直出 · 更快」。
+- **多模型自动容灾与原生 HTTP 穿透**：在 Android 端自动通过 `CapacitorHttp` 原生直连（彻底绕开 WebView 跨域 CORS 拦截）；主免费模型遇 `429` 限流时自动切至同平台备用免费视觉模型，**绝不偷偷扣付费额度**；多平台 API Key 严格按平台隔离存储，自动检测误填格式。
+
+### 2. 透明零费用「懒人减脂餐定制台」
+- 选好冰箱现有食材即可调用官方永久免费高速文本模型（智谱自动切 **`GLM-4-Flash` / `GLM-4.5-Flash`**，硅基流动切 **`Qwen2.5-7B-Instruct`**，Ollama 全离线 0 费用），结合「今日剩余热量预算」量身生成 5–15 分钟懒人做法，并经本地营养库二次核验热量。
+- 内置 **「导入小布 / 豆包 / 小红书」** 零权限剪贴板解析器：一键复制标准提问词去问手机自带助手，复制回答贴回即可自动拆解步骤与食材克数并精准算热量。
+
+### 3. 原生级 Android 15 手势与安全区打磨
+- **Android 15 Edge-to-Edge 精准安全区**：在 [MainActivity.java](android/app/src/main/java/com/wahaw/client/MainActivity.java) 通过原生 `WindowInsetsCompat` 注入状态栏/挖孔/手势条内边距，并随三大主题自动同步系统状态栏与导航栏颜色。
+- **原生返回键逐层拦截**：通过 `OnBackPressedCallback` 与前端统一返回栈协同，边缘侧滑返回时按 **弹窗 → 左侧伴侣抽屉 → 返回今日主屏** 逐层收起，彻底杜绝意外退回桌面。
+- **防误触交互细节**：仅今日主屏支持中段右滑 1:1 跟手拉出左侧 84% 伴侣抽屉（避开系统左右 28px 边缘返回热区）；体重趋势图采用 `touch-pan-y` 方向判别，彻底消除纵向滑动卡顿。
+
+### 4. 三大精致主题 + 广泛 WebView 兼容
+- 完整支持 **紫韵手绘（淡紫手账钢笔描边风）**、**奶油浅色**、**深曜石暗色** 与 **跟随系统**。
+- 样式基于 Tailwind CSS 3.4 + RGB 通道 CSS 变量编译，零 `oklch()` / `@layer` / `color-mix()` 依赖，实测通吃 **Android 12（WebView 91）至 Android 15（WebView 157）**。
+
+### 5. 科学减脂算法与 Local-First 备份
+- **EWMA 指数移动平均趋势线** + **MacroFactor 同源能量守恒动态 TDEE 反推**。
+- 基于 **Dexie.js v4** 本地存储，支持 `.wahaw.zip`（含高清餐食原图与缩略图）完整导出导入，100% 无损兼容旧版 `wahaw v1.x` JSON 备份。
+
+---
+
+## 1 分钟零费用上手指南
+
+> **完全离线也能用**：不填任何 API Key，依然支持本地 497+ 食物搜索、包装条码扫码、离线菜名推算、伴侣养成、体重趋势与小布/小红书粘贴算热量。
+
+如需开启 **AI 拍照估热量 + 免费 AI 厨神定制**（推荐智谱开放平台，国内直连、官方免费模型 0 扣费）：
+
+1. **注册并完成个人实名认证（免费、必做）**：登录 [智谱开放平台](https://bigmodel.cn/) → 进入「个人中心 → 实名认证」完成个人认证（未实名时平台会禁用 API Key 调用）。
+2. **新建一把 API Key**：打开 [API 密钥管理页](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) → 点击「添加新的 API Key」复制密钥（智谱全模型共用同一把 Key，无需单独开通；也可随时在 [财务总览](https://bigmodel.cn/finance-center/finance/overview) 核对 0 扣费账单）。
+3. **粘贴并一键探测**：打开 `wahaw` → 底部「我的」→ 粘贴密钥 → 点 **「一键自动探测免费模型」** 通过即可开拍与免费定制减脂餐！
+
+*(同样支持硅基流动 SiliconFlow、Google Gemini、OpenRouter 以及 **100% 离线零出网的本机 Ollama**。)*
+
+---
+
+## 技术架构
+
+- **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4 · Motion (`motion/react`) · Lucide Icons
+- **数据与算法**：Dexie.js v4 (IndexedDB) · Zustand v5 · Zod · MiniSearch · fflate · `@zxing/browser`
+- **原生客户端**：Capacitor 7（Android 原生 `CapacitorHttp` / 相机 / 文件系统 / 触觉反馈 / 分享 / Edge-to-Edge 与返回键拦截）
+- **工程与发版**：Vitest (29 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试与云端 APK 发版
+
+```text
+src/
+├── domain/
+│   ├── companion/     # 双角色 / 双模式成长引擎、软惩罚与运动赎罪状态机
+│   ├── data/          # 289 基础食材 + 9 大连锁 208 条菜品库
+│   ├── lookup/        # 条码直查与 Open Food Facts 相关性过滤
+│   ├── nutrition/     # BMR/TDEE、营养汇总与离线菜名推算规则
+│   ├── recipes/       # 懒人减脂餐营养核算、免费 AI 厨神与剪贴板解析器
+│   ├── science/       # EWMA 体重平滑曲线 + 动态 TDEE 反推算法
+│   └── vision/        # 多模态路由容灾、深度思考控制与本地营养库 Grounding
+├── features/          # 今日看板 / 懒人减脂餐 / 科学趋势 / 伴侣抽屉 / 拍照工作台 / 设置
+├── platform/          # Android 原生 HTTP、相机、触觉反馈与全局返回栈
+└── storage/           # Dexie v4 本地数据库、.wahaw.zip 备份与 v1.x 迁移
+```
+
+---
+
+## 本地开发与打包
 
 ```bash
-# 1. 安装依赖（需要 Node.js 20+）
+# 1. 安装依赖（Node.js 20+）
 npm install
 
 # 2. 启动本地开发预览
 npm run dev
 
-# 3. 运行类型检查与自动化测试
+# 3. 类型检查与全量自动化测试
 npm run typecheck
 npm test
 
-# 4. 生产构建（输出至 dist/）
+# 4. 生产构建
 npm run build
 ```
 
-### Android APK 打包（Capacitor 7）
+### Android APK 打包
 
-- **云端自动构建（推荐）**：推送代码后打 Tag（如 `git tag v2.0.0 && git push origin v2.0.0`），`.github/workflows/release-android.yml` 会自动使用 JDK 21 + Android SDK 构建 APK 并发布到 GitHub Releases。
-- **本机直打**：需 JDK 21 与 Android SDK 35：
+- **云端自动构建（推荐）**：推送代码并打 Tag（如 `git tag v2.0.1 && git push origin v2.0.1`），[release-android.yml](.github/workflows/release-android.yml) 会自动在云端完成测试、同步与 APK 构建并发布到 GitHub Releases。
+- **本机直打**（需 JDK 21 与 Android SDK 35）：
   ```bash
-  npm run build
-  npx cap sync android
+  npm run build && npx cap sync android
   cd android && ./gradlew assembleDebug
   ```
 
 ---
 
+## 版本演进
+
+- **`v2.0.0`**（当前最新）：全新 React 19 + Capacitor 7 跨端架构；AI 拍照深度思考估热量与本地营养库防幻觉核验；免费 `GLM-4-Flash` 懒人减脂餐定制台；左侧 1:1 跟手 84% 原创动漫伴侣抽屉（蛋宝 & 阿柴）；紫韵手绘 / 奶油浅色 / 深曜石三大主题；EWMA + 动态 TDEE；Android 15 原生安全区与返回键拦截。
+- **`v1.1.0`**（[历史归档标签](https://github.com/leiw19583-dev/wahaw/tree/v1.1.0)）：首代轻量单文件离线记账版，内置连锁菜品库与食物交换份估算（v2.0 100% 兼容其 JSON 备份无损迁移）。
+
+---
+
 ## 隐私与数据来源说明
 
-- 所有饮食、体重、照片、定制菜谱和自填 API Key 仅存储在你的设备本地。
-- 伴侣动漫形象均为本项目原创绘制，无第三方商业 IP 或收费角色 SDK 依赖。
-- 连锁店官方营养数值（麦当劳 60 条、瑞幸 19 条）采集自品牌官网并保留来源与日期；其余估算条目基于本地基础食材加总推算，遵循中国营养学会 T/CNSS 020-2023《食物交换份》标准。
-- 包装条码与联网食品搜索来自 [Open Food Facts](https://world.openfoodfacts.org/)（ODbL 协议）。
+- 所有饮食记录、体重、照片、定制菜谱和自填 API Key 仅保存在用户设备本地，无服务端账号与统计埋点。
+- 伴侣动漫角色立绘均为本项目原创设计，无任何第三方商业 IP 或收费 SDK 依赖。
+- 连锁店官方营养数据（麦当劳 60 条、瑞幸 19 条）采自品牌官网并保留来源与采集日期；其余估算遵循中国营养学会 T/CNSS 020-2023《食物交换份》标准；包装条码数据来自 [Open Food Facts](https://world.openfoodfacts.org/)（ODbL 协议）。
 
 ## 许可证
 
-MIT License — Copyright (c) 2026 leiw19583-dev
+MIT License — Copyright (c) 2026 [leiw19583-dev](https://github.com/leiw19583-dev)
