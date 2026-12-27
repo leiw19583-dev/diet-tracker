@@ -172,9 +172,11 @@ export interface AiProviderPreset {
   badge: string;
   baseUrl: string;
   defaultModel: string;
+  recommendedModels: ReadonlyArray<{ id: string; label: string }>;
   requiresKey: boolean;
   freeTierNote: string;
   keyGuideUrl: string;
+  keyGuideSteps: readonly string[];
   isGeminiNative?: boolean;
 }
 

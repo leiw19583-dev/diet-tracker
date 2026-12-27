@@ -11,9 +11,19 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '国内直连 · 免费推荐',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     defaultModel: 'glm-4.6v-flash',
+    recommendedModels: [
+      { id: 'glm-4.6v-flash', label: 'GLM-4.6V-Flash（免费推荐）' },
+      { id: 'glm-4v-flash', label: 'GLM-4V-Flash（经典免费）' },
+      { id: 'glm-4.1v-thinking-flash', label: 'GLM-4.1V-Thinking-Flash（免费推理）' },
+    ],
     requiresKey: true,
-    freeTierNote: '注册即享 GLM-4.6V-Flash / GLM-4V-Flash 免费额度，国内直连无需代理，对中餐菜系识别准确率高。',
-    keyGuideUrl: 'https://open.bigmodel.cn/',
+    freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
+    keyGuideUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
+    keyGuideSteps: [
+      '点下方直达链接登录智谱账号（直接进入「API 密钥管理」页，不用逛模型广场）',
+      '点「添加新的 API Key」→ 随便起个名字（如 wahaw）→ 复制生成的一串密钥',
+      '粘贴回下方输入框，点「一键自动探测免费模型」即可开拍！',
+    ],
   },
   {
     id: 'siliconflow',
@@ -21,9 +31,19 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '开源 Qwen-VL',
     baseUrl: 'https://api.siliconflow.cn/v1',
     defaultModel: 'Qwen/Qwen2.5-VL-7B-Instruct',
+    recommendedModels: [
+      { id: 'Qwen/Qwen2.5-VL-7B-Instruct', label: 'Qwen2.5-VL-7B（轻量视觉）' },
+      { id: 'THUDM/GLM-4.1V-9B-Thinking', label: 'GLM-4.1V-9B（视觉推理）' },
+      { id: 'Qwen/Qwen2.5-VL-72B-Instruct', label: 'Qwen2.5-VL-72B（高精度）' },
+    ],
     requiresKey: true,
-    freeTierNote: '托管阿里通义开源 Qwen2.5-VL 视觉模型，空间比例与食材细粒度拆解出色。',
-    keyGuideUrl: 'https://cloud.siliconflow.cn/',
+    freeTierNote: '所有模型同样共用一把 API 密钥（AK），注册即送额度，托管阿里通义 Qwen2.5-VL 与 GLM 视觉模型。',
+    keyGuideUrl: 'https://cloud.siliconflow.cn/account/ak',
+    keyGuideSteps: [
+      '点下方直达链接登录硅基流动（直达「API 密钥」页）',
+      '点击「新建 API 密钥」，复制 sk- 开头的密钥',
+      '粘贴回下方输入框，点「一键自动探测免费模型」验证可用性',
+    ],
   },
   {
     id: 'gemini',
@@ -31,9 +51,18 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '结构化输出稳',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     defaultModel: 'gemini-2.5-flash',
+    recommendedModels: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（推荐）' },
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash（备用）' },
+    ],
     requiresKey: true,
-    freeTierNote: '提供免费开发者层级，多模态理解与 JSON 结构化输出非常稳定（国内访问需网络代理）。',
+    freeTierNote: '提供免费开发者层级，多模态与 JSON 结构化输出非常稳定（国内访问需网络代理）。',
     keyGuideUrl: 'https://aistudio.google.com/apikey',
+    keyGuideSteps: [
+      '打开 Google AI Studio 的 API Key 页面',
+      '点击「Create API key」复制 AIza 开头的密钥',
+      '粘贴回下方输入框并测试连通性',
+    ],
     isGeminiNative: true,
   },
   {
@@ -42,9 +71,18 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '多模型路由',
     baseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'qwen/qwen2.5-vl-72b-instruct:free',
+    recommendedModels: [
+      { id: 'qwen/qwen2.5-vl-72b-instruct:free', label: 'Qwen2.5-VL-72B :free' },
+      { id: 'google/gemma-3-27b-it:free', label: 'Gemma 3 27B :free' },
+    ],
     requiresKey: true,
     freeTierNote: '聚合全球开源视觉模型，带 :free 后缀模型可免费体验（受公共限流影响）。',
     keyGuideUrl: 'https://openrouter.ai/keys',
+    keyGuideSteps: [
+      '打开 OpenRouter Keys 页面并登录',
+      '点击「Create Key」复制 sk-or- 开头的密钥',
+      '粘贴回下方输入框并点「一键自动探测免费模型」',
+    ],
   },
   {
     id: 'ollama',
@@ -52,9 +90,18 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '100% 私密免费',
     baseUrl: 'http://127.0.0.1:11434/v1',
     defaultModel: 'qwen2.5vl:7b',
+    recommendedModels: [
+      { id: 'qwen2.5vl:7b', label: 'qwen2.5vl:7b（推荐中餐）' },
+      { id: 'gemma3:4b', label: 'gemma3:4b（超轻量）' },
+    ],
     requiresKey: false,
-    freeTierNote: '连接本机或局域网电脑运行的 Ollama（如 qwen2.5vl:7b / gemma3:4b），照片不出内网、永久零费用。',
+    freeTierNote: '连接本机或局域网电脑运行的 Ollama，照片不出内网、永久零费用、不需要 Key。',
     keyGuideUrl: 'https://ollama.com/',
+    keyGuideSteps: [
+      '在电脑安装 Ollama 后运行：ollama run qwen2.5vl:7b',
+      '手机与电脑连同一 Wi-Fi，把下方地址的 127.0.0.1 改成电脑局域网 IP',
+      '点「测试连通性」通过即可零流量离线拍餐',
+    ],
   },
   {
     id: 'custom',
@@ -62,9 +109,11 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     badge: '高级选项',
     baseUrl: '',
     defaultModel: '',
+    recommendedModels: [],
     requiresKey: true,
     freeTierNote: '支持任意兼容 /chat/completions 多模态协议的自建服务、vLLM 或第三方网关。',
     keyGuideUrl: '',
+    keyGuideSteps: ['填写你的接口 Base URL、模型 ID 和 API Key 后点击测试连通性即可。'],
   },
 ] as const;
 
@@ -315,4 +364,52 @@ export async function testAiProviderConnection(
       message: e instanceof Error ? e.message : '网络请求失败',
     };
   }
+}
+
+/**
+ * 一键自动探测可用免费视觉模型：
+ * 依次尝试当前模型与该平台预设的免费视觉模型清单，命中第一个可用模型并自动回填。
+ */
+export async function autoDetectFreeVisionModel(
+  config: AiProviderConfig,
+  fetchImpl?: typeof fetch,
+): Promise<{
+  ok: boolean;
+  matchedModel?: string;
+  latencyMs: number;
+  message: string;
+}> {
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
+  const candidates: string[] = [];
+  if (config.model.trim()) candidates.push(config.model.trim());
+  if (preset) {
+    for (const m of preset.recommendedModels) {
+      if (!candidates.includes(m.id)) candidates.push(m.id);
+    }
+  }
+  if (!candidates.length) {
+    return { ok: false, latencyMs: 0, message: '请先填写至少一个模型 ID' };
+  }
+
+  let lastMsg = '未探测到可用模型';
+  let lastLatency = 0;
+  for (const modelId of candidates) {
+    const res = await testAiProviderConnection({ ...config, model: modelId }, fetchImpl);
+    lastLatency = res.latencyMs;
+    if (res.ok) {
+      return {
+        ok: true,
+        matchedModel: modelId,
+        latencyMs: res.latencyMs,
+        message: `已自动连通免费视觉模型 ${modelId}（延迟 ${res.latencyMs}ms）`,
+      };
+    }
+    lastMsg = `${modelId}：${res.message}`;
+  }
+
+  return {
+    ok: false,
+    latencyMs: lastLatency,
+    message: `已尝试 ${candidates.length} 个候选模型均未连通（最后错误：${lastMsg}），请核对 API Key 或网络。`,
+  };
 }

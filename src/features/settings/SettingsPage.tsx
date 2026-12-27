@@ -17,7 +17,11 @@ import {
 import type { GoalType, Sex, ThemeMode, UserProfile } from '../../domain/types';
 import { calcGoals, safeNum } from '../../domain/nutrition/calculator';
 import { todayStr } from '../../domain/nutrition/dateUtils';
-import { AI_PROVIDER_PRESETS, testAiProviderConnection } from '../../domain/vision/providers';
+import {
+  AI_PROVIDER_PRESETS,
+  autoDetectFreeVisionModel,
+  testAiProviderConnection,
+} from '../../domain/vision/providers';
 import { buildZipBackup, parseJsonBackupText, parseZipBackupBytes } from '../../domain/backup/zipBackup';
 import {
   clearAllData,
@@ -59,6 +63,21 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
     setTestResult(null);
     try {
       const res = await testAiProviderConnection(aiConfig);
+      setTestResult({ ok: res.ok, message: res.message });
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleAutoDetectAi = async () => {
+    setTestingAi(true);
+    setTestResult(null);
+    try {
+      const res = await autoDetectFreeVisionModel(aiConfig);
+      if (res.ok && res.matchedModel) {
+        setAiConfig({ model: res.matchedModel });
+        showToast(`已自动切换到可用免费模型：${res.matchedModel}`, 'success');
+      }
       setTestResult({ ok: res.ok, message: res.message });
     } finally {
       setTestingAi(false);
@@ -172,17 +191,22 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
             </div>
 
             {activePreset && (
-              <div className="rounded-2xl bg-surface-subtle/80 p-3 text-xs text-muted leading-relaxed flex flex-col gap-1.5">
-                <p>{activePreset.freeTierNote}</p>
+              <div className="rounded-2xl bg-egg-yolk-soft/55 border border-amber-500/20 p-3.5 text-xs leading-relaxed space-y-2">
+                <p className="font-semibold text-ink">{activePreset.freeTierNote}</p>
+                <ol className="space-y-1 text-muted list-decimal list-inside">
+                  {activePreset.keyGuideSteps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
                 {activePreset.keyGuideUrl && (
                   <a
                     href={activePreset.keyGuideUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-avocado hover:underline w-fit"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 font-bold text-avocado border border-border hover:border-avocado transition w-fit"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    前往 {activePreset.name} 获取免费 Key / 安装文档
+                    直达 {activePreset.name} API 密钥页（不用找模型）
                   </a>
                 )}
               </div>
@@ -198,7 +222,7 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                       type={showKey ? 'text' : 'password'}
                       value={aiConfig.apiKey}
                       onChange={(e) => setAiConfig({ apiKey: e.target.value })}
-                      placeholder="粘贴你申请的免费 API Key"
+                      placeholder="只需粘贴你复制的那一把 API Key"
                       className="flex-1 bg-transparent font-mono text-xs text-ink outline-none"
                     />
                     <button
@@ -211,6 +235,38 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                     </button>
                   </div>
                 </label>
+              )}
+
+              {/* 官方免费视觉模型一键快捷选择 */}
+              {activePreset && activePreset.recommendedModels.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-muted px-0.5">
+                    已内置的官方免费视觉模型（点选即可，不用手打）：
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePreset.recommendedModels.map((m) => {
+                      const selected = aiConfig.model === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setAiConfig({ model: m.id });
+                            setTestResult(null);
+                          }}
+                          className={cn(
+                            'rounded-full px-3 py-1 text-[11px] font-bold transition cursor-pointer border',
+                            selected
+                              ? 'bg-avocado text-white border-avocado dark:text-[#0d1912]'
+                              : 'bg-surface border-border text-ink hover:border-avocado/60',
+                          )}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -237,21 +293,29 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <Button variant="secondary" size="sm" onClick={handleTestAi} disabled={testingAi}>
-                {testingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-                测试连通性
-              </Button>
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="primary" size="sm" onClick={handleAutoDetectAi} disabled={testingAi}>
+                  {testingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  一键自动探测免费模型
+                </Button>
+                <Button variant="secondary" size="sm" onClick={handleTestAi} disabled={testingAi}>
+                  <Wifi className="h-3.5 w-3.5" />
+                  仅测当前模型
+                </Button>
+              </div>
               {testResult && (
-                <span
+                <div
                   className={cn(
-                    'inline-flex items-center gap-1 text-xs font-semibold',
-                    testResult.ok ? 'text-avocado' : 'text-danger',
+                    'flex items-start gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold',
+                    testResult.ok
+                      ? 'bg-avocado-soft text-avocado'
+                      : 'bg-danger-soft/75 text-danger',
                   )}
                 >
-                  {testResult.ok && <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {testResult.message}
-                </span>
+                  {testResult.ok && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
+                  <span>{testResult.message}</span>
+                </div>
               )}
             </div>
           </Card>

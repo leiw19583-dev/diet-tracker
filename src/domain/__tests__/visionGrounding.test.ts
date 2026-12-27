@@ -3,6 +3,7 @@ import { BUILTIN_FOODS } from '../data/builtinFoods';
 import { CHAIN_FOODS } from '../data/chainFoods';
 import {
   analyzeFoodPhotoWithVlm,
+  autoDetectFreeVisionModel,
   extractJsonObject,
   parseVisionJson,
 } from '../vision/providers';
@@ -107,6 +108,27 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(raw.dishName).toBe('香煎鸡胸肉沙拉');
     expect(raw.ingredients).toHaveLength(2);
+  });
+
+  it('一键自动探测免费模型会在首选不可用时自动降级命中下一个免费视觉模型', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+
+    const res = await autoDetectFreeVisionModel(
+      {
+        provider: 'zhipu',
+        apiKey: 'demo-key',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        model: 'glm-4.6v-flash',
+      },
+      mockFetch as unknown as typeof fetch,
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.matchedModel).toBe('glm-4v-flash');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });
 
