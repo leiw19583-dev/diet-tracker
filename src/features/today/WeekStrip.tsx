@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Moon, Palette, Sun } from 'lucide-react';
 import type { UserProfile } from '../../domain/types';
 import {
   addDays,
@@ -9,6 +9,7 @@ import {
 } from '../../domain/nutrition/dateUtils';
 import { cn } from '../../components/ui/Primitives';
 import { useAppStore } from '../../store/useAppStore';
+import { nextQuickTheme } from '../../components/layout/AppShell';
 import { CompanionHeaderAvatarButton } from '../companion/CompanionEdgeTrigger';
 
 export function WeekStrip({
@@ -24,37 +25,51 @@ export function WeekStrip({
   loggedDates: ReadonlySet<string>;
   resolvedDark: boolean;
 }) {
+  const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
+  const showToast = useAppStore((s) => s.showToast);
   const today = todayStr();
   const week = weekOf(selectedDate);
   const isToday = selectedDate === today;
+
+  const handleCycleTheme = () => {
+    const { next, label } = nextQuickTheme(theme, resolvedDark);
+    setTheme(next);
+    showToast(`已切换外观主题：${label}`);
+  };
 
   return (
     <header className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
+          <CompanionHeaderAvatarButton profile={profile} />
           <button
             type="button"
             disabled={isToday}
             onClick={() => onSelectDate(today)}
             className={cn(
-              'rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer',
+              'rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer',
               isToday
                 ? 'bg-avocado-soft text-avocado'
-                : 'bg-surface border border-border text-ink hover:bg-surface-subtle',
+                : 'bg-surface border border-border/60 text-ink hover:bg-surface-subtle',
             )}
           >
             {isToday ? '今天' : '回到今天'}
           </button>
           <button
             type="button"
-            onClick={() => setTheme(resolvedDark ? 'light' : 'dark')}
-            aria-label="切换深浅主题"
-            className="flex lg:hidden h-8 w-8 items-center justify-center rounded-full bg-surface border border-border text-muted hover:text-ink cursor-pointer"
+            onClick={handleCycleTheme}
+            aria-label="切换外观主题"
+            className="flex lg:hidden h-8 w-8 items-center justify-center rounded-full bg-surface border border-border/60 text-muted hover:text-ink cursor-pointer"
           >
-            {resolvedDark ? <Sun className="h-4 w-4 text-egg-yolk" /> : <Moon className="h-4 w-4" />}
+            {theme === 'sketch' ? (
+              <Palette className="h-4 w-4 text-avocado" />
+            ) : resolvedDark ? (
+              <Sun className="h-4 w-4 text-egg-yolk" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
           </button>
-          <CompanionHeaderAvatarButton profile={profile} />
         </div>
 
         <div className="flex items-center gap-1">

@@ -449,15 +449,77 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
               <Palette className="h-4.5 w-4.5 text-avocado" />
               <h2 className="text-base font-extrabold text-ink">外观主题</h2>
             </div>
-            <SegmentedControl<ThemeMode>
-              value={theme}
-              onChange={setTheme}
-              options={[
-                { value: 'system', label: '跟随系统' },
-                { value: 'light', label: '奶油浅色' },
-                { value: 'dark', label: '深曜石暗色' },
-              ]}
-            />
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  {
+                    id: 'light',
+                    name: '奶油浅色',
+                    desc: '暖奶油 · 牛油果绿',
+                    swatches: ['#FAF8F4', '#2F855A', '#F59E0B'],
+                  },
+                  {
+                    id: 'sketch',
+                    name: '紫韵手绘',
+                    desc: '淡紫手账 · 钢笔描边',
+                    swatches: ['#FAF7FC', '#7C5CBF', '#D47198'],
+                    tag: '推荐',
+                  },
+                  {
+                    id: 'dark',
+                    name: '深曜石暗色',
+                    desc: '低蓝光 · 护眼黑',
+                    swatches: ['#111513', '#4ADE80', '#FBBF24'],
+                  },
+                  {
+                    id: 'system',
+                    name: '跟随系统',
+                    desc: '自动同步手机深浅色',
+                    swatches: ['#FAF8F4', '#191F1C', '#2F855A'],
+                  },
+                ] as ReadonlyArray<{
+                  id: ThemeMode;
+                  name: string;
+                  desc: string;
+                  swatches: [string, string, string];
+                  tag?: string;
+                }>
+              ).map((item) => {
+                const active = theme === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTheme(item.id)}
+                    className={cn(
+                      'rounded-2xl border p-3 text-left transition cursor-pointer space-y-1.5',
+                      active
+                        ? 'border-avocado bg-avocado-soft/55 shadow-xs'
+                        : 'border-border/60 bg-surface-subtle/50 hover:bg-surface-subtle',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-extrabold text-ink">{item.name}</span>
+                      {item.tag && (
+                        <Badge tone="yolk" className="py-0 px-1.5 text-[10px]">
+                          {item.tag}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-muted">{item.desc}</div>
+                    <div className="flex items-center gap-1 pt-0.5">
+                      {item.swatches.map((hex, i) => (
+                        <span
+                          key={i}
+                          className="h-3.5 w-3.5 rounded-full border border-black/15"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </Card>
 
           {/* 完整备份与旧版 wahaw v1.1.0 无损迁移 */}

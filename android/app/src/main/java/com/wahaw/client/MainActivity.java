@@ -4,8 +4,10 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -33,16 +35,9 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(contentView);
         }
 
-        getWindow().setStatusBarColor(Color.parseColor("#FAF8F4"));
-        getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
-        WindowInsetsControllerCompat insetsController =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (insetsController != null) {
-            insetsController.setAppearanceLightStatusBars(true);
-            insetsController.setAppearanceLightNavigationBars(true);
-        }
+        applySystemBarColors("#FAF8F4", "#FFFFFF", true);
 
-        // 禁用系统强制反色，由应用自身的奶油浅色 / 深曜石暗色双主题精准控制
+        // 禁用系统强制反色，并暴露主题状态栏同步接口
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             WebSettings settings = webView.getSettings();
@@ -51,6 +46,54 @@ public class MainActivity extends BridgeActivity {
             } else if (Build.VERSION.SDK_INT >= 29) {
                 settings.setForceDark(WebSettings.FORCE_DARK_OFF);
             }
+
+            webView.addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public void setSystemTheme(String bgHex, String navHex, boolean isLightBars) {
+                    runOnUiThread(() -> applySystemBarColors(bgHex, navHex, isLightBars));
+                }
+            }, "WahawNative");
+        }
+
+        // 拦截全面屏边缘返回手势与物理返回键：
+        // 优先交给前端关闭伴侣副屏 / 拍照弹窗 / 返回今日主界面，绝不在副屏触发返回时直接退出到桌面
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+                if (webView == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                webView.evaluateJavascript(
+                        "(function(){ try { return window.__wahawHandleBack ? !!window.__wahawHandleBack() : false; } catch(e){ return false; } })()",
+                        result -> {
+                            if (!"true".equals(result)) {
+                                moveTaskToBack(true);
+                            }
+                        }
+                );
+            }
+        });
+    }
+
+    private void applySystemBarColors(String bgHex, String navHex, boolean isLightBars) {
+        try {
+            int bg = Color.parseColor(bgHex);
+            int nav = Color.parseColor(navHex);
+            View contentView = findViewById(android.R.id.content);
+            if (contentView != null) {
+                contentView.setBackgroundColor(bg);
+            }
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(nav);
+            WindowInsetsControllerCompat insetsController =
+                    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (insetsController != null) {
+                insetsController.setAppearanceLightStatusBars(isLightBars);
+                insetsController.setAppearanceLightNavigationBars(isLightBars);
+            }
+        } catch (Exception ignored) {
         }
     }
 }

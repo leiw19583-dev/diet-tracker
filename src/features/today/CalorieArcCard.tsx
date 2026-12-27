@@ -98,8 +98,8 @@ export function CalorieArcCard({
           <svg viewBox="0 0 180 180" className="h-full w-full overflow-visible" aria-hidden="true">
             <defs>
               <linearGradient id="wahawArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={over ? '#F87171' : '#34D399'} />
-                <stop offset="100%" stopColor={over ? '#DC2626' : '#2F855A'} />
+                <stop offset="0%" stopColor={over ? '#F472B6' : 'var(--arc-start)'} />
+                <stop offset="100%" stopColor={over ? 'rgb(var(--danger-rgb))' : 'var(--arc-end)'} />
               </linearGradient>
             </defs>
             {/* 底部轨道 */}

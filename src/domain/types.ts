@@ -18,7 +18,7 @@ export const MEAL_KEYS: readonly MealKey[] = ['breakfast', 'lunch', 'dinner', 's
 
 export type Sex = 'male' | 'female';
 export type GoalType = 'lose' | 'maintain' | 'gain';
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark' | 'sketch';
 
 export interface FoodUnit {
   name: string;

@@ -13,6 +13,15 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { SnapWorkbenchSheet } from './features/snap/SnapWorkbenchSheet';
 import { CompanionDrawer } from './features/companion/CompanionDrawer';
 
+declare global {
+  interface Window {
+    __wahawHandleBack?: () => boolean;
+    WahawNative?: {
+      setSystemTheme?: (bgHex: string, navHex: string, isLightBars: boolean) => void;
+    };
+  }
+}
+
 export function App() {
   const { tab, theme } = useAppStore();
   const profile = useLiveQuery(() => getProfile(), []);
@@ -28,10 +37,44 @@ export function App() {
   }, []);
 
   const resolvedDark = theme === 'dark' || (theme === 'system' && systemDark);
+  const isSketchTheme = theme === 'sketch';
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', resolvedDark);
-  }, [resolvedDark]);
+    const root = document.documentElement;
+    root.classList.toggle('dark', resolvedDark);
+    root.classList.toggle('theme-sketch', isSketchTheme);
+
+    if (isSketchTheme) {
+      window.WahawNative?.setSystemTheme?.('#FAF7FC', '#FAF7FC', true);
+    } else if (resolvedDark) {
+      window.WahawNative?.setSystemTheme?.('#111513', '#191F1C', false);
+    } else {
+      window.WahawNative?.setSystemTheme?.('#FAF8F4', '#FFFFFF', true);
+    }
+  }, [resolvedDark, isSketchTheme]);
+
+  // 响应原生 Android 边缘侧滑返回 / 物理返回键：按层级关闭浮层，绝不意外退回桌面
+  useEffect(() => {
+    window.__wahawHandleBack = () => {
+      const state = useAppStore.getState();
+      if (state.snapOpen) {
+        state.closeSnap();
+        return true;
+      }
+      if (state.companionOpen) {
+        state.closeCompanion();
+        return true;
+      }
+      if (state.tab !== 'today') {
+        state.setTab('today');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.__wahawHandleBack;
+    };
+  }, []);
 
   if (profile === undefined) {
     return (

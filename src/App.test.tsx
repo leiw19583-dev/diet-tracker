@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from './App';
 import { clearAllData, seedDemoData } from './storage/db';
 import { useAppStore } from './store/useAppStore';
@@ -40,23 +40,35 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '食物库' })[0]);
     expect(await screen.findByText('食物营养库')).toBeInTheDocument();
 
-    // 切到设置页，验证免费 AI 模型预设与旧版迁移入口
+    // 切到设置页，验证免费 AI 模型预设与紫韵手绘主题切换
     fireEvent.click(screen.getAllByRole('button', { name: '我的' })[0]);
     expect(await screen.findByText('AI 拍照识热量引擎（免费自带 Key）')).toBeInTheDocument();
     expect(await screen.findByText('智谱开放平台')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /紫韵手绘/i }));
+    expect(document.documentElement.classList.contains('theme-sketch')).toBe(true);
 
-    // 打开 C 位拍照识热量工作台
+    // 打开 C 位拍照识热量工作台，并用原生返回钩子关闭
     fireEvent.click(screen.getAllByRole('button', { name: /拍一餐|拍照识别热量/i })[0]);
     await waitFor(() => {
       expect(screen.getByText('拍下你的餐盘，自动拆解食材算热量')).toBeInTheDocument();
     });
+    let backHandled = false;
+    act(() => {
+      backHandled = Boolean(window.__wahawHandleBack?.());
+    });
+    expect(backHandled).toBe(true);
 
-    // 关闭拍照弹窗，打开侧滑元气伴侣副屏并验证双模式与双角色切换
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    // 切回今日主界面，打开左侧伴侣抽屉并验证原生返回键收起抽屉不退出应用
+    fireEvent.click(screen.getAllByRole('button', { name: '今日' })[0]);
     fireEvent.click(await screen.findByRole('button', { name: /打开.*伴侣副屏/i }));
     expect(await screen.findByText('成长进化进度')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /阿柴/i }));
     fireEvent.click(screen.getByRole('button', { name: '治愈成长 · 不罚' }));
     expect(await screen.findByText(/治愈模式：专注日常打卡与正向进化/)).toBeInTheDocument();
+    act(() => {
+      backHandled = Boolean(window.__wahawHandleBack?.());
+    });
+    expect(backHandled).toBe(true);
+    expect(useAppStore.getState().companionOpen).toBe(false);
   }, 15_000);
 });
