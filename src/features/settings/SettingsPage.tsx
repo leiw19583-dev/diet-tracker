@@ -203,10 +203,10 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                     href={activePreset.keyGuideUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 font-bold text-avocado border border-border hover:border-avocado transition w-fit"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 font-bold text-avocado border border-border hover:border-avocado transition whitespace-nowrap w-fit"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    直达 {activePreset.name} API 密钥页（不用找模型）
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                    直达 API 密钥页（不用找模型）
                   </a>
                 )}
               </div>
