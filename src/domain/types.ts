@@ -180,11 +180,14 @@ export interface AiProviderPreset {
   isGeminiNative?: boolean;
 }
 
+export type VisionThinkingMode = 'deep' | 'fast';
+
 export interface AiProviderConfig {
   provider: AiProviderId;
   apiKey: string;
   baseUrl: string;
   model: string;
+  thinkingMode?: VisionThinkingMode;
 }
 
 export interface PhotoRecord {

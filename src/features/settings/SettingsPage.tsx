@@ -14,7 +14,7 @@ import {
   Upload,
   Wifi,
 } from 'lucide-react';
-import type { GoalType, Sex, ThemeMode, UserProfile } from '../../domain/types';
+import type { GoalType, Sex, ThemeMode, UserProfile, VisionThinkingMode } from '../../domain/types';
 import { calcGoals, safeNum } from '../../domain/nutrition/calculator';
 import { todayStr } from '../../domain/nutrition/dateUtils';
 import {
@@ -276,6 +276,20 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                   </div>
                 </div>
               )}
+
+              <div className="space-y-1.5 pt-0.5">
+                <div className="text-[11px] font-semibold text-muted px-0.5">
+                  识图推理模式（默认开启深度思考，估重更准）
+                </div>
+                <SegmentedControl<VisionThinkingMode>
+                  value={aiConfig.thinkingMode ?? 'deep'}
+                  onChange={(thinkingMode) => setAiConfig({ thinkingMode })}
+                  options={[
+                    { value: 'deep', label: '深度思考 · 更准' },
+                    { value: 'fast', label: '极速直出 · 更快' },
+                  ]}
+                />
+              </div>
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">

@@ -9,7 +9,7 @@ import {
   Sparkles,
   Wand2,
 } from 'lucide-react';
-import { MEALS, type MealKey } from '../../domain/types';
+import { MEALS, type MealKey, type VisionThinkingMode } from '../../domain/types';
 import { useAppStore } from '../../store/useAppStore';
 import { addMealEntry, db, mergeAllFoods, savePhoto } from '../../storage/db';
 import { newId, round1 } from '../../domain/nutrition/calculator';
@@ -171,6 +171,7 @@ export function SnapWorkbenchSheet() {
     snapInitialMode,
     selectedDate,
     aiConfig,
+    setAiConfig,
     closeSnap,
     setTab,
     showToast,
@@ -195,6 +196,8 @@ export function SnapWorkbenchSheet() {
   const [errorMsg, setErrorMsg] = useState('');
   const [analysis, setAnalysis] = useState<GroundedMealAnalysis | null>(null);
   const [usedModelLabel, setUsedModelLabel] = useState('');
+  const [reasoningText, setReasoningText] = useState<string | undefined>(undefined);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [isDemoSample, setIsDemoSample] = useState(false);
 
   // 无 Key / 离线模式下的快速文字拆解兜底
@@ -212,10 +215,24 @@ export function SnapWorkbenchSheet() {
       setStage('idle');
       setErrorMsg('');
       setAnalysis(null);
+      setReasoningText(undefined);
+      setElapsedSec(0);
       setIsDemoSample(false);
       setOfflineDishName('');
     }
   }, [snapOpen, snapDefaultMeal, snapInitialMode]);
+
+  useEffect(() => {
+    if (stage !== 'analyzing') {
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const id = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 500);
+    return () => clearInterval(id);
+  }, [stage]);
 
   const activePreset = AI_PROVIDER_PRESETS.find((p) => p.id === aiConfig.provider);
   const hasAiReady =
@@ -231,14 +248,21 @@ export function SnapWorkbenchSheet() {
     const targetConfig = opts.overrideModel
       ? { ...aiConfig, model: opts.overrideModel }
       : aiConfig;
+    const thinkingMode: VisionThinkingMode = targetConfig.thinkingMode ?? 'deep';
     setStage('analyzing');
     setErrorMsg('');
-    setStageText(`正在调用 ${targetConfig.model} 视觉拆解食材与估算克数…`);
+    setReasoningText(undefined);
+    setStageText(
+      thinkingMode === 'deep'
+        ? `正在深度思考餐盘比例与隐形烹调油（约需 10–30 秒，更精准）…`
+        : `正在调用 ${targetConfig.model} 极速拆解食材…`,
+    );
 
     try {
-      const cacheKey = `${prepared.hash}:${targetConfig.provider}:${targetConfig.model}:${hint.trim()}`;
+      const cacheKey = `${prepared.hash}:${targetConfig.provider}:${targetConfig.model}:${thinkingMode}:${hint.trim()}`;
       let rawResult;
       let actualModel = targetConfig.model;
+      let actualReasoning: string | undefined;
 
       if (!opts.forceRefresh) {
         const cached = await db.aiCache.get(cacheKey);
@@ -249,7 +273,7 @@ export function SnapWorkbenchSheet() {
       }
 
       if (!rawResult) {
-        const { raw, rawText, usedModel } = await analyzeFoodPhotoWithVlm({
+        const { raw, rawText, usedModel, reasoningText: rt } = await analyzeFoodPhotoWithVlm({
           config: targetConfig,
           imageDataUrl: prepared.dataUrl,
           userHint: hint,
@@ -258,6 +282,7 @@ export function SnapWorkbenchSheet() {
         });
         rawResult = raw;
         actualModel = usedModel;
+        actualReasoning = rt;
         await db.aiCache.put({
           hash: cacheKey,
           provider: targetConfig.provider,
@@ -270,6 +295,7 @@ export function SnapWorkbenchSheet() {
       setStageText('正在对照本地营养库进行确定性热量校验…');
       const grounded = groundVisionAnalysis(rawResult, allFoods);
       setUsedModelLabel(actualModel);
+      setReasoningText(actualReasoning);
       setAnalysis(grounded);
       setStage('ready');
       void hapticMedium();
@@ -538,14 +564,29 @@ export function SnapWorkbenchSheet() {
                     </p>
                   </div>
 
-                  {/* 可选补充提示 */}
-                  <input
-                    type="text"
-                    value={userHint}
-                    onChange={(e) => setUserHint(e.target.value)}
-                    placeholder="可选补充：如「去皮鸡腿」「少油」「米饭只吃一半」"
-                    className="mx-auto block w-full max-w-sm rounded-2xl bg-surface px-3.5 py-2 text-xs text-ink border border-border outline-none focus:border-avocado"
-                  />
+                  {/* 可选补充提示 + 深度思考/极速模式切换 */}
+                  <div className="mx-auto max-w-sm space-y-2">
+                    <SegmentedControl<VisionThinkingMode>
+                      value={aiConfig.thinkingMode ?? 'deep'}
+                      onChange={(thinkingMode) => setAiConfig({ thinkingMode })}
+                      options={[
+                        { value: 'deep', label: '深度思考 · 更准' },
+                        { value: 'fast', label: '极速直出 · 更快' },
+                      ]}
+                    />
+                    <p className="text-[11px] text-muted">
+                      {(aiConfig.thinkingMode ?? 'deep') === 'deep'
+                        ? '会先仔细推理餐盘参照物、份量与隐形烹调油（约 10–30 秒）'
+                        : '跳过思考链直接拆解食材与克数（约 3–5 秒）'}
+                    </p>
+                    <input
+                      type="text"
+                      value={userHint}
+                      onChange={(e) => setUserHint(e.target.value)}
+                      placeholder="可选补充：如「去皮鸡腿」「少油」「米饭只吃一半」"
+                      className="block w-full rounded-2xl bg-surface px-3.5 py-2 text-xs text-ink border border-border outline-none focus:border-avocado"
+                    />
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                     <Button variant="accent" onClick={() => void triggerPick('camera')}>
@@ -611,8 +652,19 @@ export function SnapWorkbenchSheet() {
                   <div className="animate-scan-beam pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-egg-yolk/0 via-egg-yolk/50 to-avocado/0 border-b-2 border-egg-yolk" />
                   <div className="absolute bottom-3 left-3 right-3 flex items-center gap-3 rounded-2xl bg-surface/92 backdrop-blur-md px-3.5 py-2.5 shadow-lg">
                     <EggMascot mood="scanning" size={38} className="shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-ink">AI 视觉拆解与营养核验中</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-ink">
+                          {(aiConfig.thinkingMode ?? 'deep') === 'deep'
+                            ? 'AI 正在深度思考食材与份量…'
+                            : 'AI 视觉拆解与营养核验中'}
+                        </span>
+                        {stage === 'analyzing' && (
+                          <span className="num-display shrink-0 text-[11px] font-bold text-avocado">
+                            已用 {elapsedSec}s
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-muted truncate">{stageText}</p>
                     </div>
                   </div>
@@ -660,7 +712,7 @@ export function SnapWorkbenchSheet() {
                           })
                         }
                       >
-                        用 GLM-4V-Plus 秒识（不排队）
+                        用 GLM-4V-Plus 直连（不排队）
                       </Button>
                     )}
                     <Button
@@ -732,6 +784,7 @@ export function SnapWorkbenchSheet() {
 
                 <IngredientBreakdownEditor
                   analysis={analysis}
+                  reasoningText={reasoningText}
                   allFoods={allFoods}
                   onChange={setAnalysis}
                 />

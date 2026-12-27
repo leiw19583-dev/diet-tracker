@@ -212,17 +212,25 @@ class RetryableRateLimitError extends Error {
 async function requestSingleVisionModel(
   opts: AnalyzePhotoOptions,
   model: string,
-): Promise<{ raw: VisionAnalysisRaw; rawText: string }> {
+): Promise<{ raw: VisionAnalysisRaw; rawText: string; reasoningText?: string }> {
   const { config, imageDataUrl, userHint, signal, fetchImpl } = opts;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
   const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
   const cleanKey = config.apiKey.replace(/\s+/g, '');
+  const thinkingMode = config.thinkingMode ?? 'deep';
+  const isDeepMode = thinkingMode === 'deep';
+  const isForcedThinkingModel = /thinking/i.test(model);
+  const supportsThinkingToggle =
+    config.provider === 'zhipu' && !isForcedThinkingModel && /(4\.5|4\.6|5\.)/i.test(model);
+  const willThink = isForcedThinkingModel || (supportsThinkingToggle && isDeepMode);
+  const timeoutMs = willThink || isDeepMode ? 120_000 : 45_000;
 
   const userPrompt = userHint?.trim()
     ? `请识别这张食物照片并拆解食材与克数。用户补充提示：「${userHint.trim()}」。请仅返回 JSON。`
     : '请识别这张食物照片中的菜品、烹饪油量等级，并拆解各主要食材的估算克数。请仅返回 JSON。';
 
   let rawText = '';
+  let reasoningText: string | undefined;
 
   if (preset?.isGeminiNative) {
     const comma = imageDataUrl.indexOf(',');
@@ -235,7 +243,7 @@ async function requestSingleVisionModel(
       url: endpoint,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      timeoutMs: 65_000,
+      timeoutMs,
       signal,
       fetchImpl,
       body: {
@@ -279,11 +287,11 @@ async function requestSingleVisionModel(
       headers['X-Title'] = 'wahaw';
     }
 
-    const isThinkingModel = /thinking/i.test(model);
     const reqBody: Record<string, unknown> = {
       model,
       temperature: 0.2,
-      max_tokens: isThinkingModel ? 2048 : 1200,
+      // 开启深度思考时必须给足 token，避免思考过程耗尽额度导致 JSON 截断
+      max_tokens: willThink ? 4096 : 1200,
       messages: [
         { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
         {
@@ -295,16 +303,15 @@ async function requestSingleVisionModel(
         },
       ],
     };
-    // 智谱 4.5 / 4.6 / 5.x 非纯思考模型默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
-    if (config.provider === 'zhipu' && !isThinkingModel && /(4\.5|4\.6|5\.)/i.test(model)) {
-      reqBody.thinking = { type: 'disabled' };
+    if (supportsThinkingToggle) {
+      reqBody.thinking = { type: isDeepMode ? 'enabled' : 'disabled' };
     }
 
     const res = await platformHttpJson({
       url: `${baseUrl}/chat/completions`,
       method: 'POST',
       headers,
-      timeoutMs: 65_000,
+      timeoutMs,
       signal,
       fetchImpl,
       body: reqBody,
@@ -324,19 +331,36 @@ async function requestSingleVisionModel(
       throw new Error(msg);
     }
     const data = res.data as {
-      choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+      choices?: Array<{
+        message?: {
+          content?: string | Array<{ text?: string }>;
+          reasoning_content?: string;
+        };
+      }>;
     };
-    const content = data?.choices?.[0]?.message?.content;
+    const msgObj = data?.choices?.[0]?.message;
+    const content = msgObj?.content;
     rawText = Array.isArray(content)
       ? content.map((c) => c.text ?? '').join('')
       : (content ?? '');
+    if (typeof msgObj?.reasoning_content === 'string' && msgObj.reasoning_content.trim()) {
+      reasoningText = msgObj.reasoning_content.trim();
+    }
   }
 
   if (!rawText.trim()) {
+    if (reasoningText) {
+      try {
+        const rawFromReasoning = parseVisionJson(reasoningText);
+        return { raw: rawFromReasoning, rawText: reasoningText, reasoningText };
+      } catch {
+        throw new Error('模型深度思考耗时较长未输出最终结构化结果，请重试或切换极速模式。');
+      }
+    }
     throw new Error('模型返回内容为空，请重试或更换更清晰的照片。');
   }
   const raw = parseVisionJson(rawText);
-  return { raw, rawText };
+  return { raw, rawText, reasoningText };
 }
 
 /**
@@ -345,7 +369,7 @@ async function requestSingleVisionModel(
  */
 export async function analyzeFoodPhotoWithVlm(
   opts: AnalyzePhotoOptions,
-): Promise<{ raw: VisionAnalysisRaw; rawText: string; usedModel: string }> {
+): Promise<{ raw: VisionAnalysisRaw; rawText: string; usedModel: string; reasoningText?: string }> {
   const { config, onStatus, disableFallback } = opts;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
   const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
@@ -373,13 +397,18 @@ export async function analyzeFoodPhotoWithVlm(
     }
   }
 
+  const isDeepMode = (config.thinkingMode ?? 'deep') === 'deep';
   let lastErr: unknown = null;
   for (let i = 0; i < chain.length; i++) {
     const modelId = chain[i];
     if (i > 0) {
       onStatus?.(`${chain[i - 1]} 当前限流拥挤，自动切换备用免费模型 ${modelId}…`);
     } else {
-      onStatus?.(`正在调用 ${modelId} 视觉拆解食材与估算克数…`);
+      onStatus?.(
+        isDeepMode
+          ? `正在由 ${modelId} 深度推理餐盘比例与烹调油（约 10–30 秒）…`
+          : `正在调用 ${modelId} 极速拆解食材与估算克数…`,
+      );
     }
 
     try {
@@ -395,7 +424,11 @@ export async function analyzeFoodPhotoWithVlm(
         continue;
       }
       if (isTimeout) {
-        throw new Error('识别等待超时，请点「重试识别」，或在设置页切换到极速版 glm-4v-flash 模型。');
+        throw new Error(
+          isDeepMode
+            ? '深度思考超过 120 秒未返回，请点「重试识别」或切到极速模式再试。'
+            : '极速识别超过 45 秒未返回，请点「重试识别」或切换模型再试。',
+        );
       }
       throw err;
     }

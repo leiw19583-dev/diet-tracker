@@ -71,13 +71,14 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     expect(high.totals.kcal).toBeGreaterThan(medium.totals.kcal);
   });
 
-  it('OpenAI 兼容协议适配器能正确拼装多模态图片请求并解析返回', async () => {
+  it('OpenAI 兼容协议适配器能正确拼装深度思考与极速模式请求并解析推理过程', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         choices: [
           {
             message: {
+              reasoning_content: '观察餐盘直径约22cm，鸡胸肉占约1/3面积且厚度约2cm，估算150g。',
               content: JSON.stringify({
                 dishName: '香煎鸡胸肉沙拉',
                 cookingMethod: '煎',
@@ -94,23 +95,41 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
       }),
     });
 
-    const { raw } = await analyzeFoodPhotoWithVlm({
+    const deepRes = await analyzeFoodPhotoWithVlm({
       config: {
         provider: 'zhipu',
         apiKey: 'test-key-123',
         baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
         model: 'glm-4.6v-flash',
+        thinkingMode: 'deep',
       },
       imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
       userHint: '少油',
       fetchImpl: mockFetch as unknown as typeof fetch,
     });
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const sentBody = JSON.parse(String(mockFetch.mock.calls[0][1].body));
-    expect(sentBody.thinking).toEqual({ type: 'disabled' });
-    expect(raw.dishName).toBe('香煎鸡胸肉沙拉');
-    expect(raw.ingredients).toHaveLength(2);
+    const deepBody = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+    expect(deepBody.thinking).toEqual({ type: 'enabled' });
+    expect(deepBody.max_tokens).toBe(4096);
+    expect(deepRes.reasoningText).toContain('餐盘直径约22cm');
+    expect(deepRes.raw.dishName).toBe('香煎鸡胸肉沙拉');
+    expect(deepRes.raw.ingredients).toHaveLength(2);
+
+    await analyzeFoodPhotoWithVlm({
+      config: {
+        provider: 'zhipu',
+        apiKey: 'test-key-123',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        model: 'glm-4.6v-flash',
+        thinkingMode: 'fast',
+      },
+      imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    const fastBody = JSON.parse(String(mockFetch.mock.calls[1][1].body));
+    expect(fastBody.thinking).toEqual({ type: 'disabled' });
+    expect(fastBody.max_tokens).toBe(1200);
   });
 
   it('一键自动探测免费模型会在首选不可用时自动降级命中下一个免费视觉模型', async () => {

@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import {
+  Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Droplet,
   Minus,
   Plus,
@@ -38,15 +41,18 @@ const OIL_LEVELS: ReadonlyArray<{ value: CookingOilLevel; label: string; desc: s
 
 export function IngredientBreakdownEditor({
   analysis,
+  reasoningText,
   allFoods,
   onChange,
 }: {
   analysis: GroundedMealAnalysis;
+  reasoningText?: string;
   allFoods: ReadonlyArray<FoodItem>;
   onChange: (next: GroundedMealAnalysis) => void;
 }) {
   const [addingOpen, setAddingOpen] = useState(false);
   const [addQuery, setAddQuery] = useState('');
+  const [showReasoning, setShowReasoning] = useState(false);
 
   const updateIngredients = (nextList: GroundedIngredient[]) => {
     onChange({
@@ -179,6 +185,27 @@ export function IngredientBreakdownEditor({
           <div className="mt-2.5 flex items-start gap-1.5 text-xs text-ink/85 leading-relaxed">
             <Sparkles className="h-3.5 w-3.5 text-egg-yolk shrink-0 mt-0.5" />
             <span>{analysis.advice}</span>
+          </div>
+        )}
+
+        {reasoningText && (
+          <div className="mt-2.5 border-t border-border/60 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowReasoning((v) => !v)}
+              className="flex w-full items-center justify-between text-[11px] font-bold text-avocado cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Brain className="h-3.5 w-3.5" />
+                查看 AI 深度估重推理过程
+              </span>
+              {showReasoning ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+            {showReasoning && (
+              <p className="mt-2 max-h-40 overflow-y-auto rounded-xl bg-surface/90 p-2.5 text-[11px] leading-relaxed text-muted whitespace-pre-wrap border border-border/60">
+                {reasoningText}
+              </p>
+            )}
           </div>
         )}
       </div>

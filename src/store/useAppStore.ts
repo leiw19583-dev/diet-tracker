@@ -59,6 +59,7 @@ export const useAppStore = create<AppUIState>()(
         apiKey: '',
         baseUrl: DEFAULT_PRESET.baseUrl,
         model: DEFAULT_PRESET.defaultModel,
+        thinkingMode: 'deep',
       },
       apiKeysByProvider: {},
       snapOpen: false,
