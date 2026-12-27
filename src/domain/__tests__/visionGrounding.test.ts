@@ -132,6 +132,56 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     expect(res.matchedModel).toBe('glm-4v-flash');
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+
+  it('拍照识别遇到 HTTP 429 [1305] 限流拥挤时自动容灾切换到备用免费模型', async () => {
+    const statusLog: string[] = [];
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        text: async () => JSON.stringify({ error: { code: '1305', message: '该模型当前访问量过大' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    dishName: '青椒肥肠盖饭',
+                    cookingMethod: '爆炒',
+                    oilLevel: 'high',
+                    ingredients: [
+                      { name: '米饭', estimatedGrams: 220 },
+                      { name: '青椒', estimatedGrams: 80 },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+      });
+
+    const res = await analyzeFoodPhotoWithVlm({
+      config: {
+        provider: 'zhipu',
+        apiKey: 'demo-key',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        model: 'glm-4.6v-flash',
+      },
+      imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      onStatus: (s) => statusLog.push(s),
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(res.usedModel).toBe('glm-4v-flash');
+    expect(res.raw.dishName).toBe('青椒肥肠盖饭');
+    expect(statusLog.some((s) => s.includes('glm-4v-flash'))).toBe(true);
+  });
 });
 
 describe('条码直查与 Open Food Facts 相关性过滤', () => {

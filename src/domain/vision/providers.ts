@@ -13,10 +13,10 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     defaultModel: 'glm-4.6v-flash',
     recommendedModels: [
-      { id: 'glm-4.6v-flash', label: 'GLM-4.6V-Flash（免费推荐）' },
-      { id: 'glm-4v-flash', label: 'GLM-4V-Flash（经典免费）' },
-      { id: 'glm-4.1v-thinking-flash', label: 'GLM-4.1V-Thinking-Flash（免费推理）' },
-      { id: 'glm-4v-plus', label: 'GLM-4V-Plus（高精度）' },
+      { id: 'glm-4.6v-flash', label: 'GLM-4.6V-Flash（免费推荐）', free: true },
+      { id: 'glm-4v-flash', label: 'GLM-4V-Flash（经典免费）', free: true },
+      { id: 'glm-4.1v-thinking-flash', label: 'GLM-4.1V-Thinking-Flash（免费推理）', free: true },
+      { id: 'glm-4v-plus', label: 'GLM-4V-Plus（高精度不排队）', free: false },
     ],
     requiresKey: true,
     freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
@@ -34,9 +34,9 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     baseUrl: 'https://api.siliconflow.cn/v1',
     defaultModel: 'Qwen/Qwen2.5-VL-7B-Instruct',
     recommendedModels: [
-      { id: 'Qwen/Qwen2.5-VL-7B-Instruct', label: 'Qwen2.5-VL-7B（轻量视觉）' },
-      { id: 'THUDM/GLM-4.1V-9B-Thinking', label: 'GLM-4.1V-9B（视觉推理）' },
-      { id: 'Qwen/Qwen2.5-VL-72B-Instruct', label: 'Qwen2.5-VL-72B（高精度）' },
+      { id: 'Qwen/Qwen2.5-VL-7B-Instruct', label: 'Qwen2.5-VL-7B（轻量视觉）', free: true },
+      { id: 'THUDM/GLM-4.1V-9B-Thinking', label: 'GLM-4.1V-9B（视觉推理）', free: true },
+      { id: 'Qwen/Qwen2.5-VL-72B-Instruct', label: 'Qwen2.5-VL-72B（高精度）', free: false },
     ],
     requiresKey: true,
     freeTierNote: '所有模型同样共用一把 API 密钥（AK），注册即送额度，托管阿里通义 Qwen2.5-VL 与 GLM 视觉模型。',
@@ -54,8 +54,8 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     defaultModel: 'gemini-2.5-flash',
     recommendedModels: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（推荐）' },
-      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash（备用）' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（推荐）', free: true },
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash（备用）', free: true },
     ],
     requiresKey: true,
     freeTierNote: '提供免费开发者层级，多模态与 JSON 结构化输出非常稳定（国内访问需网络代理）。',
@@ -74,8 +74,8 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'qwen/qwen2.5-vl-72b-instruct:free',
     recommendedModels: [
-      { id: 'qwen/qwen2.5-vl-72b-instruct:free', label: 'Qwen2.5-VL-72B :free' },
-      { id: 'google/gemma-3-27b-it:free', label: 'Gemma 3 27B :free' },
+      { id: 'qwen/qwen2.5-vl-72b-instruct:free', label: 'Qwen2.5-VL-72B :free', free: true },
+      { id: 'google/gemma-3-27b-it:free', label: 'Gemma 3 27B :free', free: true },
     ],
     requiresKey: true,
     freeTierNote: '聚合全球开源视觉模型，带 :free 后缀模型可免费体验（受公共限流影响）。',
@@ -181,139 +181,207 @@ export interface AnalyzePhotoOptions {
   userHint?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  onStatus?: (message: string) => void;
+  /** 禁用容灾切换（例如用户显式指定某个单模型直调时） */
+  disableFallback?: boolean;
 }
 
-export async function analyzeFoodPhotoWithVlm(
+class RetryableRateLimitError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function requestSingleVisionModel(
   opts: AnalyzePhotoOptions,
+  model: string,
 ): Promise<{ raw: VisionAnalysisRaw; rawText: string }> {
   const { config, imageDataUrl, userHint, signal, fetchImpl } = opts;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
   const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
-  const model = (config.model || preset?.defaultModel || '').trim();
-  // 清理手机端复制粘贴时可能混入的空格或换行，避免请求头非法
   const cleanKey = config.apiKey.replace(/\s+/g, '');
 
-  if (!baseUrl || !model) {
+  const userPrompt = userHint?.trim()
+    ? `请识别这张食物照片并拆解食材与克数。用户补充提示：「${userHint.trim()}」。请仅返回 JSON。`
+    : '请识别这张食物照片中的菜品、烹饪油量等级，并拆解各主要食材的估算克数。请仅返回 JSON。';
+
+  let rawText = '';
+
+  if (preset?.isGeminiNative) {
+    const comma = imageDataUrl.indexOf(',');
+    const mimeMatch = /^data:([^;]+);base64/.exec(imageDataUrl);
+    const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
+    const base64Data = comma !== -1 ? imageDataUrl.slice(comma + 1) : imageDataUrl;
+    const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+    const res = await platformHttpJson({
+      url: endpoint,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      timeoutMs: 65_000,
+      signal,
+      fetchImpl,
+      body: {
+        systemInstruction: { parts: [{ text: FOOD_VISION_SYSTEM_PROMPT }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: userPrompt },
+              { inlineData: { mimeType, data: base64Data } },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      },
+    });
+
+    if (!res.ok) {
+      const msg = `视觉接口返回错误（${extractApiErrorMessage(res)}）`;
+      if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
+        throw new RetryableRateLimitError(msg, res.status);
+      }
+      throw new Error(msg);
+    }
+    const data = res.data as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+  } else {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (cleanKey) {
+      headers.Authorization = `Bearer ${cleanKey}`;
+    }
+    if (config.provider === 'openrouter') {
+      headers['HTTP-Referer'] = 'https://wahaw.local';
+      headers['X-Title'] = 'wahaw';
+    }
+
+    const reqBody: Record<string, unknown> = {
+      model,
+      temperature: 0.2,
+      max_tokens: 1200,
+      messages: [
+        { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: userPrompt },
+            { type: 'image_url', image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+    };
+    // 智谱 4.5 / 4.6 / 5.x 系列默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
+    if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
+      reqBody.thinking = { type: 'disabled' };
+    }
+
+    const res = await platformHttpJson({
+      url: `${baseUrl}/chat/completions`,
+      method: 'POST',
+      headers,
+      timeoutMs: 65_000,
+      signal,
+      fetchImpl,
+      body: reqBody,
+    });
+
+    if (!res.ok) {
+      const msg = `视觉接口返回错误（${extractApiErrorMessage(res)}）`;
+      if (
+        res.status === 429 ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504 ||
+        /1305|1302|访问量过大|并发/.test(res.rawText)
+      ) {
+        throw new RetryableRateLimitError(msg, res.status);
+      }
+      throw new Error(msg);
+    }
+    const data = res.data as {
+      choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+    };
+    const content = data?.choices?.[0]?.message?.content;
+    rawText = Array.isArray(content)
+      ? content.map((c) => c.text ?? '').join('')
+      : (content ?? '');
+  }
+
+  if (!rawText.trim()) {
+    throw new Error('模型返回内容为空，请重试或更换更清晰的照片。');
+  }
+  const raw = parseVisionJson(rawText);
+  return { raw, rawText };
+}
+
+/**
+ * 拍照识图多模型容灾路由（Automatic Failover）：
+ * 主模型遇到 429/503 限流拥挤时，自动切到同平台的其他免费视觉模型重试（绝不偷偷切付费模型）
+ */
+export async function analyzeFoodPhotoWithVlm(
+  opts: AnalyzePhotoOptions,
+): Promise<{ raw: VisionAnalysisRaw; rawText: string; usedModel: string }> {
+  const { config, onStatus, disableFallback } = opts;
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
+  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
+  const primaryModel = (config.model || preset?.defaultModel || '').trim();
+  const cleanKey = config.apiKey.replace(/\s+/g, '');
+
+  if (!baseUrl || !primaryModel) {
     throw new Error('请先在设置页填写完整的接口地址与模型名称。');
   }
   if (preset?.requiresKey !== false && !cleanKey) {
     throw new Error('尚未配置 API Key，请前往「设置 → AI 拍照识图」填写免费 Key。');
   }
 
-  const userPrompt = userHint?.trim()
-    ? `请识别这张食物照片并拆解食材与克数。用户补充提示：「${userHint.trim()}」。请仅返回 JSON。`
-    : '请识别这张食物照片中的菜品、烹饪油量等级，并拆解各主要食材的估算克数。请仅返回 JSON。';
-
-  try {
-    let rawText = '';
-
-    if (preset?.isGeminiNative) {
-      const comma = imageDataUrl.indexOf(',');
-      const mimeMatch = /^data:([^;]+);base64/.exec(imageDataUrl);
-      const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
-      const base64Data = comma !== -1 ? imageDataUrl.slice(comma + 1) : imageDataUrl;
-      const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-
-      const res = await platformHttpJson({
-        url: endpoint,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        timeoutMs: 35_000,
-        signal,
-        fetchImpl,
-        body: {
-          systemInstruction: { parts: [{ text: FOOD_VISION_SYSTEM_PROMPT }] },
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { text: userPrompt },
-                { inlineData: { mimeType, data: base64Data } },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-          },
-        },
-      });
-
-      if (!res.ok) {
-        throw new Error(`视觉接口返回错误（${extractApiErrorMessage(res)}）`);
+  // 构建同平台免费容灾队列：主模型排首位，后跟同平台其余标记为 free 的视觉模型
+  const chain: string[] = [primaryModel];
+  if (!disableFallback && preset) {
+    for (const m of preset.recommendedModels) {
+      if (m.free && !chain.includes(m.id)) {
+        chain.push(m.id);
       }
-      const data = res.data as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    } else {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (cleanKey) {
-        headers.Authorization = `Bearer ${cleanKey}`;
-      }
-      if (config.provider === 'openrouter') {
-        headers['HTTP-Referer'] = 'https://wahaw.local';
-        headers['X-Title'] = 'wahaw';
-      }
-
-      const reqBody: Record<string, unknown> = {
-        model,
-        temperature: 0.2,
-        max_tokens: 1200,
-        messages: [
-          { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: userPrompt },
-              { type: 'image_url', image_url: { url: imageDataUrl } },
-            ],
-          },
-        ],
-      };
-      // 智谱 4.5 / 4.6 / 5.x 系列默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
-      if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
-        reqBody.thinking = { type: 'disabled' };
-      }
-
-      const res = await platformHttpJson({
-        url: `${baseUrl}/chat/completions`,
-        method: 'POST',
-        headers,
-        timeoutMs: 65_000,
-        signal,
-        fetchImpl,
-        body: reqBody,
-      });
-
-      if (!res.ok) {
-        throw new Error(`视觉接口返回错误（${extractApiErrorMessage(res)}）`);
-      }
-      const data = res.data as {
-        choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
-      };
-      const content = data?.choices?.[0]?.message?.content;
-      rawText = Array.isArray(content)
-        ? content.map((c) => c.text ?? '').join('')
-        : (content ?? '');
     }
-
-    if (!rawText.trim()) {
-      throw new Error('模型返回内容为空，请重试或更换更清晰的照片。');
-    }
-    const raw = parseVisionJson(rawText);
-    return { raw, rawText };
-  } catch (err) {
-    if (
-      (err instanceof DOMException && err.name === 'AbortError') ||
-      (err instanceof Error && /timeout|timed out/i.test(err.message))
-    ) {
-      throw new Error('识别等待超时，请点「重试识别」，或在设置页切换到极速版 glm-4v-flash 模型。');
-    }
-    throw err;
   }
+
+  let lastErr: unknown = null;
+  for (let i = 0; i < chain.length; i++) {
+    const modelId = chain[i];
+    if (i > 0) {
+      onStatus?.(`${chain[i - 1]} 当前限流拥挤，自动切换备用免费模型 ${modelId}…`);
+    } else {
+      onStatus?.(`正在调用 ${modelId} 视觉拆解食材与估算克数…`);
+    }
+
+    try {
+      const res = await requestSingleVisionModel(opts, modelId);
+      return { ...res, usedModel: modelId };
+    } catch (err) {
+      lastErr = err;
+      const isTimeout =
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && /timeout|timed out/i.test(err.message));
+      const canFallback = (err instanceof RetryableRateLimitError || isTimeout) && i + 1 < chain.length;
+      if (canFallback) {
+        continue;
+      }
+      if (isTimeout) {
+        throw new Error('识别等待超时，请点「重试识别」，或在设置页切换到极速版 glm-4v-flash 模型。');
+      }
+      throw err;
+    }
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error('识别失败，请稍后重试');
 }
 
 /**
@@ -400,7 +468,7 @@ export async function autoDetectFreeVisionModel(
   if (config.model.trim()) candidates.push(config.model.trim());
   if (preset) {
     for (const m of preset.recommendedModels) {
-      if (!candidates.includes(m.id)) candidates.push(m.id);
+      if (m.free !== false && !candidates.includes(m.id)) candidates.push(m.id);
     }
   }
   if (!candidates.length) {

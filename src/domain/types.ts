@@ -172,7 +172,7 @@ export interface AiProviderPreset {
   badge: string;
   baseUrl: string;
   defaultModel: string;
-  recommendedModels: ReadonlyArray<{ id: string; label: string }>;
+  recommendedModels: ReadonlyArray<{ id: string; label: string; free?: boolean }>;
   requiresKey: boolean;
   freeTierNote: string;
   keyGuideUrl: string;

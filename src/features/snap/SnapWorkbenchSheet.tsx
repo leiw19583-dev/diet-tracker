@@ -194,6 +194,7 @@ export function SnapWorkbenchSheet() {
   const [stageText, setStageText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [analysis, setAnalysis] = useState<GroundedMealAnalysis | null>(null);
+  const [usedModelLabel, setUsedModelLabel] = useState('');
   const [isDemoSample, setIsDemoSample] = useState(false);
 
   // 无 Key / 离线模式下的快速文字拆解兜底
@@ -222,33 +223,45 @@ export function SnapWorkbenchSheet() {
       ? Boolean(aiConfig.baseUrl.trim() && aiConfig.model.trim())
       : Boolean(aiConfig.apiKey.trim());
 
-  const runVlmPipeline = async (prepared: PreparedPhoto, hint: string, forceRefresh = false) => {
+  const runVlmPipeline = async (
+    prepared: PreparedPhoto,
+    hint: string,
+    opts: { forceRefresh?: boolean; overrideModel?: string } = {},
+  ) => {
+    const targetConfig = opts.overrideModel
+      ? { ...aiConfig, model: opts.overrideModel }
+      : aiConfig;
     setStage('analyzing');
     setErrorMsg('');
-    setStageText('正在调用视觉大模型识别食材与份量比例…');
+    setStageText(`正在调用 ${targetConfig.model} 视觉拆解食材与估算克数…`);
 
     try {
-      const cacheKey = `${prepared.hash}:${aiConfig.provider}:${aiConfig.model}:${hint.trim()}`;
+      const cacheKey = `${prepared.hash}:${targetConfig.provider}:${targetConfig.model}:${hint.trim()}`;
       let rawResult;
+      let actualModel = targetConfig.model;
 
-      if (!forceRefresh) {
+      if (!opts.forceRefresh) {
         const cached = await db.aiCache.get(cacheKey);
         if (cached && Date.now() - cached.createdAt < 7 * 86_400_000) {
           rawResult = parseVisionJson(cached.rawJson);
+          actualModel = cached.model;
         }
       }
 
       if (!rawResult) {
-        const { raw, rawText } = await analyzeFoodPhotoWithVlm({
-          config: aiConfig,
+        const { raw, rawText, usedModel } = await analyzeFoodPhotoWithVlm({
+          config: targetConfig,
           imageDataUrl: prepared.dataUrl,
           userHint: hint,
+          disableFallback: Boolean(opts.overrideModel),
+          onStatus: (msg) => setStageText(msg),
         });
         rawResult = raw;
+        actualModel = usedModel;
         await db.aiCache.put({
           hash: cacheKey,
-          provider: aiConfig.provider,
-          model: aiConfig.model,
+          provider: targetConfig.provider,
+          model: usedModel,
           rawJson: rawText,
           createdAt: Date.now(),
         });
@@ -256,6 +269,7 @@ export function SnapWorkbenchSheet() {
 
       setStageText('正在对照本地营养库进行确定性热量校验…');
       const grounded = groundVisionAnalysis(rawResult, allFoods);
+      setUsedModelLabel(actualModel);
       setAnalysis(grounded);
       setStage('ready');
       void hapticMedium();
@@ -622,24 +636,43 @@ export function SnapWorkbenchSheet() {
                     <span>{errorMsg}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        closeSnap();
-                        setTab('settings');
-                      }}
-                    >
-                      去设置免费 API Key
-                    </Button>
                     {photo && hasAiReady && (
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => void runVlmPipeline(photo, userHint, true)}
+                        variant="primary"
+                        onClick={() => void runVlmPipeline(photo, userHint, { forceRefresh: true })}
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                         重试识别
+                      </Button>
+                    )}
+                    {photo &&
+                      hasAiReady &&
+                      aiConfig.provider === 'zhipu' &&
+                      /429|1305|访问量过大|超时/.test(errorMsg) && (
+                        <Button
+                          size="sm"
+                          variant="accent"
+                          onClick={() =>
+                            void runVlmPipeline(photo, userHint, {
+                              forceRefresh: true,
+                              overrideModel: 'glm-4v-plus',
+                            })
+                          }
+                        >
+                          用 GLM-4V-Plus 秒识（不排队）
+                        </Button>
+                      )}
+                    {!hasAiReady && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          closeSnap();
+                          setTab('settings');
+                        }}
+                      >
+                        去设置免费 API Key
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" onClick={() => void runDemoPreview()}>
@@ -681,13 +714,15 @@ export function SnapWorkbenchSheet() {
                     />
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       <Badge tone="yolk" className="bg-black/65 text-white backdrop-blur-sm">
-                        {isDemoSample ? '演示餐图 · 完整管线体验' : `${activePreset?.name ?? 'VLM'} 识别完成`}
+                        {isDemoSample
+                          ? '演示餐图 · 完整管线体验'
+                          : `${usedModelLabel || aiConfig.model} 识别完成`}
                       </Badge>
                     </div>
                     {!isDemoSample && hasAiReady && (
                       <button
                         type="button"
-                        onClick={() => void runVlmPipeline(photo, userHint, true)}
+                        onClick={() => void runVlmPipeline(photo, userHint, { forceRefresh: true })}
                         className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-black/75 cursor-pointer"
                       >
                         <RefreshCw className="h-3 w-3" />
