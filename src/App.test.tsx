@@ -10,6 +10,7 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     useAppStore.setState({
       tab: 'today',
       snapOpen: false,
+      companionOpen: false,
       theme: 'light',
     });
   });
@@ -49,5 +50,13 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     await waitFor(() => {
       expect(screen.getByText('拍下你的餐盘，自动拆解食材算热量')).toBeInTheDocument();
     });
+
+    // 关闭拍照弹窗，打开侧滑元气伴侣副屏并验证双模式与双角色切换
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(await screen.findByRole('button', { name: /打开.*伴侣副屏/i }));
+    expect(await screen.findByText('成长进化进度')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /阿柴/i }));
+    fireEvent.click(screen.getByRole('button', { name: '治愈成长 · 不罚' }));
+    expect(await screen.findByText(/治愈模式：专注日常打卡与正向进化/)).toBeInTheDocument();
   }, 15_000);
 });

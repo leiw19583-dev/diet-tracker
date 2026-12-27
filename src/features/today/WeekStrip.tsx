@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import type { UserProfile } from '../../domain/types';
 import {
   addDays,
   formatDateCN,
@@ -8,13 +9,16 @@ import {
 } from '../../domain/nutrition/dateUtils';
 import { cn } from '../../components/ui/Primitives';
 import { useAppStore } from '../../store/useAppStore';
+import { CompanionHeaderAvatarButton } from '../companion/CompanionEdgeTrigger';
 
 export function WeekStrip({
+  profile,
   selectedDate,
   onSelectDate,
   loggedDates,
   resolvedDark,
 }: {
+  profile: UserProfile;
   selectedDate: string;
   onSelectDate: (date: string) => void;
   loggedDates: ReadonlySet<string>;
@@ -50,6 +54,7 @@ export function WeekStrip({
           >
             {resolvedDark ? <Sun className="h-4 w-4 text-egg-yolk" /> : <Moon className="h-4 w-4" />}
           </button>
+          <CompanionHeaderAvatarButton profile={profile} />
         </div>
 
         <div className="flex items-center gap-1">

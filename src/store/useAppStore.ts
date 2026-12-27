@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AiProviderConfig, AiProviderId, MealKey, ThemeMode } from '../domain/types';
+import type {
+  AiProviderConfig,
+  AiProviderId,
+  CompanionConfig,
+  MealKey,
+  ThemeMode,
+} from '../domain/types';
 import { AI_PROVIDER_PRESETS } from '../domain/vision/providers';
 import { todayStr } from '../domain/nutrition/dateUtils';
 
@@ -19,6 +25,8 @@ interface AppUIState {
   weightRangeDays: 7 | 30 | 90;
   aiConfig: AiProviderConfig;
   apiKeysByProvider: Partial<Record<AiProviderId, string>>;
+  companion: CompanionConfig;
+  companionOpen: boolean;
   snapOpen: boolean;
   snapDefaultMeal: MealKey;
   snapInitialMode: 'camera' | 'barcode' | 'search';
@@ -30,6 +38,10 @@ interface AppUIState {
   setWeightRangeDays: (days: 7 | 30 | 90) => void;
   setAiConfig: (patch: Partial<AiProviderConfig>) => void;
   selectAiProvider: (provider: AiProviderId) => void;
+  setCompanion: (patch: Partial<CompanionConfig>) => void;
+  petCompanion: (date: string) => { gainedExp: number; countToday: number };
+  openCompanion: () => void;
+  closeCompanion: () => void;
   openSnap: (meal?: MealKey, mode?: 'camera' | 'barcode' | 'search') => void;
   closeSnap: () => void;
   showToast: (message: string, tone?: ToastItem['tone']) => void;
@@ -62,6 +74,14 @@ export const useAppStore = create<AppUIState>()(
         thinkingMode: 'deep',
       },
       apiKeysByProvider: {},
+      companion: {
+        characterId: 'egg',
+        mode: 'strict',
+        petBonusExp: 0,
+        lastPetDate: '',
+        petCountOnDate: 0,
+      },
+      companionOpen: false,
       snapOpen: false,
       snapDefaultMeal: defaultMealByHour(),
       snapInitialMode: 'camera',
@@ -101,6 +121,32 @@ export const useAppStore = create<AppUIState>()(
             },
           };
         }),
+      setCompanion: (patch) =>
+        set((state) => ({
+          companion: { ...state.companion, ...patch },
+        })),
+      petCompanion: (date) => {
+        let result = { gainedExp: 0, countToday: 0 };
+        set((state) => {
+          const prev = state.companion;
+          const sameDay = prev.lastPetDate === date;
+          const currentCount = sameDay ? prev.petCountOnDate : 0;
+          const nextCount = currentCount + 1;
+          const gainedExp = currentCount < 3 ? 5 : 0;
+          result = { gainedExp, countToday: nextCount };
+          return {
+            companion: {
+              ...prev,
+              lastPetDate: date,
+              petCountOnDate: nextCount,
+              petBonusExp: prev.petBonusExp + gainedExp,
+            },
+          };
+        });
+        return result;
+      },
+      openCompanion: () => set({ companionOpen: true }),
+      closeCompanion: () => set({ companionOpen: false }),
       openSnap: (meal, mode = 'camera') =>
         set({
           snapOpen: true,
@@ -124,6 +170,7 @@ export const useAppStore = create<AppUIState>()(
         weightRangeDays: state.weightRangeDays,
         aiConfig: state.aiConfig,
         apiKeysByProvider: state.apiKeysByProvider,
+        companion: state.companion,
       }),
     },
   ),

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
@@ -9,10 +9,15 @@ import {
   TrendingDown,
   UtensilsCrossed,
 } from 'lucide-react';
+import type { UserProfile } from '../../domain/types';
 import { useAppStore, type NavTab } from '../../store/useAppStore';
 import { EggMascot } from '../mascot/EggMascot';
 import { cn } from '../ui/Primitives';
 import { hapticLight } from '../../platform/adapter';
+import {
+  CompanionEdgePullTab,
+  CompanionSidebarCard,
+} from '../../features/companion/CompanionEdgeTrigger';
 
 const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof UtensilsCrossed }> = [
   { id: 'today', label: '今日', icon: UtensilsCrossed },
@@ -23,12 +28,49 @@ const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof Utensil
 
 export function AppShell({
   children,
+  profile,
   resolvedDark,
 }: {
   children: ReactNode;
+  profile: UserProfile;
   resolvedDark: boolean;
 }) {
-  const { tab, setTab, openSnap, theme, setTheme, toast } = useAppStore();
+  const {
+    tab,
+    setTab,
+    openSnap,
+    snapOpen,
+    companionOpen,
+    openCompanion,
+    theme,
+    setTheme,
+    toast,
+  } = useAppStore();
+
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleMainTouchStart = (e: React.TouchEvent) => {
+    if (snapOpen || companionOpen || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [data-no-swipe]')) return;
+    const t = e.touches[0];
+    // 避开屏幕最左右 24px，防止与 Android 15 全面屏系统侧滑返回手势冲突
+    if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+    swipeStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleMainTouchEnd = (e: React.TouchEvent) => {
+    if (!swipeStartRef.current || e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - swipeStartRef.current.x;
+    const dy = t.clientY - swipeStartRef.current.y;
+    swipeStartRef.current = null;
+    // 在主界面中段清晰向左滑，平滑拉出右侧元气伴侣副界面
+    if (dx < -58 && Math.abs(dx) > Math.abs(dy) * 1.55) {
+      void hapticLight();
+      openCompanion();
+    }
+  };
 
   const toggleQuickTheme = () => {
     setTheme(resolvedDark ? 'light' : 'dark');
@@ -93,6 +135,7 @@ export function AppShell({
         </div>
 
         <div className="space-y-3 border-t border-border pt-4">
+          <CompanionSidebarCard profile={profile} />
           <button
             type="button"
             onClick={toggleQuickTheme}
@@ -110,12 +153,19 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* 主内容区域：底部为手机端 4+1 导航留足安全间距，零遮挡 */}
-      <main className="flex-1 min-w-0">
+      {/* 主内容区域：底部为手机端 4+1 导航留足安全间距，支持屏幕中段左滑拉出元气伴侣副屏 */}
+      <main
+        className="flex-1 min-w-0"
+        onTouchStart={handleMainTouchStart}
+        onTouchEnd={handleMainTouchEnd}
+      >
         <div className="mx-auto w-full max-w-5xl px-4 pt-[calc(14px+env(safe-area-inset-top))] pb-[calc(108px+env(safe-area-inset-bottom))] lg:px-8 lg:py-8">
           {children}
         </div>
       </main>
+
+      {/* 手机端右侧轻巧贴边拉手（点击或左滑屏幕均可打开元气伴侣副屏） */}
+      <CompanionEdgePullTab profile={profile} />
 
       {/* 手机端 4+1 居中拍照 C 位底部栏（彻底告别遮挡列表的悬浮加号） */}
       <nav

@@ -155,6 +155,7 @@ export function TodayPage({
   return (
     <div className="space-y-5">
       <WeekStrip
+        profile={profile}
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
         loggedDates={allMealDates}

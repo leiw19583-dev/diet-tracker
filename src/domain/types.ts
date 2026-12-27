@@ -182,6 +182,18 @@ export interface AiProviderPreset {
 
 export type VisionThinkingMode = 'deep' | 'fast';
 
+export type CompanionCharacterId = 'egg' | 'shiba';
+export type CompanionMode = 'healing' | 'strict';
+export type CompanionVisualState = 'happy' | 'evolved' | 'chubby' | 'workout';
+
+export interface CompanionConfig {
+  characterId: CompanionCharacterId;
+  mode: CompanionMode;
+  petBonusExp: number;
+  lastPetDate: string;
+  petCountOnDate: number;
+}
+
 export interface AiProviderConfig {
   provider: AiProviderId;
   apiKey: string;

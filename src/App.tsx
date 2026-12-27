@@ -11,6 +11,7 @@ import { TrendsPage } from './features/trends/TrendsPage';
 import { FoodsPage } from './features/foods/FoodsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { SnapWorkbenchSheet } from './features/snap/SnapWorkbenchSheet';
+import { CompanionDrawer } from './features/companion/CompanionDrawer';
 
 export function App() {
   const { tab, theme } = useAppStore();
@@ -48,7 +49,7 @@ export function App() {
         <OnboardingModal profile={activeProfile} onDone={() => {}} />
       )}
 
-      <AppShell resolvedDark={resolvedDark}>
+      <AppShell profile={activeProfile} resolvedDark={resolvedDark}>
         <AnimatePresence mode="wait">
           <motion.div
             key={tab}
@@ -66,6 +67,7 @@ export function App() {
       </AppShell>
 
       <SnapWorkbenchSheet />
+      <CompanionDrawer profile={activeProfile} />
     </>
   );
 }
