@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { getProfile } from './storage/db';
 import { defaultProfile } from './domain/nutrition/calculator';
 import { runTopBackHandler } from './platform/backStack';
@@ -103,21 +103,18 @@ export function App() {
       )}
 
       <AppShell profile={activeProfile} resolvedDark={resolvedDark}>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={tab}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16 }}
-          >
-            {tab === 'today' && <TodayPage profile={activeProfile} resolvedDark={resolvedDark} />}
-            {tab === 'recipes' && <RecipesPage profile={activeProfile} />}
-            {tab === 'trends' && <TrendsPage profile={activeProfile} />}
-            {tab === 'foods' && <FoodsPage />}
-            {tab === 'settings' && <SettingsPage profile={activeProfile} />}
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.14 }}
+        >
+          {tab === 'today' && <TodayPage profile={activeProfile} resolvedDark={resolvedDark} />}
+          {tab === 'recipes' && <RecipesPage profile={activeProfile} />}
+          {tab === 'trends' && <TrendsPage profile={activeProfile} />}
+          {tab === 'foods' && <FoodsPage />}
+          {tab === 'settings' && <SettingsPage profile={activeProfile} />}
+        </motion.div>
       </AppShell>
 
       <SnapWorkbenchSheet />

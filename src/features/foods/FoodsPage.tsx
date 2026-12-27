@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ExternalLink, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { FoodItem } from '../../domain/types';
 import { FOOD_CATEGORIES } from '../../domain/data/builtinFoods';
 import { CHAIN_CATEGORY } from '../../domain/data/chainFoods';
@@ -18,7 +18,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { Badge, Button, Card, ModalSheet, cn } from '../../components/ui/Primitives';
 
 export function FoodsPage() {
-  const showToast = useAppStore((s) => s.showToast);
+  const { showToast, setTab } = useAppStore();
   const customFoods = useLiveQuery(() => db.customFoods.toArray(), [], []);
   const foodEdits = useLiveQuery(() => db.foodEdits.toArray(), [], []);
 
@@ -162,6 +162,14 @@ export function FoodsPage() {
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <div>
+          <button
+            type="button"
+            onClick={() => setTab('settings')}
+            className="mb-1.5 inline-flex lg:hidden items-center gap-1 text-xs font-bold text-avocado hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            返回「我的」
+          </button>
           <h1 className="text-2xl font-extrabold tracking-tight text-ink">食物营养库</h1>
           <p className="mt-1 text-xs text-muted">
             内置 {allFoods.length} 条食材与 9 大连锁餐饮数据，也供 AI 拍照识别做确定性核验

@@ -7,6 +7,12 @@ import {
   normalizeIngredientName,
   parseFridgeInputText,
 } from '../recipes/fatLossRecipes';
+import {
+  parseFreeformRecipeText,
+  parseHowToCookCatalog,
+  parseHowToCookMarkdown,
+  searchHowToCookCatalog,
+} from '../recipes/openRecipes';
 
 describe('懒人减脂餐做法匹配与确定性热量核算引擎', () => {
   it('内置 20 道减脂餐均能通过本地营养库精准核算出合理热量与蛋白质', () => {
@@ -45,5 +51,47 @@ describe('懒人减脂餐做法匹配与确定性热量核算引擎', () => {
     expect(light.totals.kcal).toBeLessThan(std.totals.kcal);
     expect(big.totals.kcal).toBeGreaterThan(std.totals.kcal);
     expect(light.totalGrams).toBeLessThan(std.totalGrams);
+  });
+
+  it('能解析开源 HowToCook 菜谱目录与单道 Markdown 并通过本地营养库核算热量', () => {
+    const sampleReadme = `
+- [菠菜炒鸡蛋](dishes/vegetable_dish/菠菜炒鸡蛋/菠菜炒鸡蛋.md)
+- [拔丝土豆](dishes/vegetable_dish/拔丝土豆/拔丝土豆.md)
+- [清蒸鲈鱼](dishes/aquatic/清蒸鲈鱼/清蒸鲈鱼.md)
+`;
+    const catalog = parseHowToCookCatalog(sampleReadme);
+    expect(catalog).toHaveLength(3);
+    const hits = searchHowToCookCatalog(catalog, ['鸡蛋']);
+    expect(hits[0].name).toBe('菠菜炒鸡蛋');
+
+    const sampleMd = `# 菠菜炒鸡蛋的做法
+## 计算
+* 菠菜 200 g
+* 鸡蛋 2 个
+* 食用油 10 g
+## 操作
+1. 菠菜焯水 30 秒沥干。
+2. 锅刷少油滑炒鸡蛋和菠菜出锅。
+`;
+    const recipe = parseHowToCookMarkdown('菠菜炒鸡蛋', sampleMd, BUILTIN_FOODS);
+    const nutrition = computeRecipeNutrition(recipe, BUILTIN_FOODS, 1);
+    expect(recipe.ingredients.length).toBeGreaterThanOrEqual(3);
+    expect(nutrition.totals.kcal).toBeGreaterThan(220);
+    expect(nutrition.totals.kcal).toBeLessThan(350);
+  });
+
+  it('零权限自由文本解析器能把小布/小红书粘贴来的菜谱直接核算成带热量的标准卡', () => {
+    const pasted = `黑椒香菇滑鸡胸
+食材：鸡胸肉 150g、香菇 100g、西兰花 120g、食用油 5g
+1. 鸡胸切片加生抽和黑胡椒抓匀腌5分钟。
+2. 锅刷 5g 油翻炒鸡胸和香菇，加入焯好的西兰花出锅。`;
+    const recipe = parseFreeformRecipeText(pasted, BUILTIN_FOODS);
+    const nutrition = computeRecipeNutrition(recipe, BUILTIN_FOODS, 1);
+    expect(recipe.name).toBe('黑椒香菇滑鸡胸');
+    expect(recipe.ingredients.length).toBe(4);
+    expect(recipe.steps.length).toBe(2);
+    expect(nutrition.totals.p).toBeGreaterThan(35);
+    expect(nutrition.totals.kcal).toBeGreaterThan(240);
+    expect(nutrition.totals.kcal).toBeLessThan(380);
   });
 });

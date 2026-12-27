@@ -10,6 +10,7 @@ import type {
   V2BackupPayload,
   WeightLog,
 } from '../domain/types';
+import type { FatLossRecipe } from '../domain/recipes/fatLossRecipes';
 import { BUILTIN_FOODS } from '../domain/data/builtinFoods';
 import { CHAIN_FOODS } from '../domain/data/chainFoods';
 import { defaultProfile, round1 } from '../domain/nutrition/calculator';
@@ -59,6 +60,26 @@ export class WahawDB extends Dexie {
 export const db = new WahawDB();
 
 const PROFILE_KEY = 'user-profile';
+const SAVED_RECIPES_KEY = 'saved-custom-recipes-v1';
+
+export async function getSavedRecipes(): Promise<FatLossRecipe[]> {
+  const row = await db.kv.get(SAVED_RECIPES_KEY);
+  return Array.isArray(row?.value) ? (row.value as FatLossRecipe[]) : [];
+}
+
+export async function saveUserRecipe(recipe: FatLossRecipe): Promise<FatLossRecipe[]> {
+  const list = await getSavedRecipes();
+  const next = [recipe, ...list.filter((r) => r.id !== recipe.id)].slice(0, 60);
+  await db.kv.put({ key: SAVED_RECIPES_KEY, value: next });
+  return next;
+}
+
+export async function deleteUserRecipe(id: string): Promise<FatLossRecipe[]> {
+  const list = await getSavedRecipes();
+  const next = list.filter((r) => r.id !== id);
+  await db.kv.put({ key: SAVED_RECIPES_KEY, value: next });
+  return next;
+}
 
 export async function getProfile(): Promise<UserProfile> {
   const row = await db.kv.get(PROFILE_KEY);

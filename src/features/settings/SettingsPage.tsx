@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  BookOpen,
   CheckCircle2,
+  ChevronRight,
   Download,
   ExternalLink,
   Eye,
@@ -37,7 +39,8 @@ import { EggMascot } from '../../components/mascot/EggMascot';
 import { Badge, Button, Card, SegmentedControl, cn } from '../../components/ui/Primitives';
 
 export function SettingsPage({ profile }: { profile: UserProfile }) {
-  const { theme, setTheme, aiConfig, setAiConfig, selectAiProvider, showToast } = useAppStore();
+  const { theme, setTheme, aiConfig, setAiConfig, selectAiProvider, setTab, showToast } =
+    useAppStore();
 
   const [form, setForm] = useState<UserProfile>(profile);
   const [showKey, setShowKey] = useState(false);
@@ -520,6 +523,28 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                 );
               })}
             </div>
+          </Card>
+
+          {/* 食物营养库与自定义食物管理入口（从底部栏移至此处，每餐添加时仍可直搜） */}
+          <Card className="p-4">
+            <button
+              type="button"
+              onClick={() => setTab('foods')}
+              className="flex w-full items-center justify-between gap-3 text-left cursor-pointer group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-avocado-soft text-avocado">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-ink">食物营养库管理</div>
+                  <div className="text-[11px] text-muted truncate">
+                    浏览 497+ 内置与连锁餐数据，新建或修订自定义食物
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted group-hover:text-ink transition" />
+            </button>
           </Card>
 
           {/* 完整备份与旧版 wahaw v1.1.0 无损迁移 */}

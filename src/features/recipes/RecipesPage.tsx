@@ -1,14 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  Bookmark,
   Check,
   CheckCircle2,
   ChefHat,
+  ClipboardPaste,
   Clock,
+  Copy,
   Flame,
+  Globe,
   Loader2,
   Plus,
   Sparkles,
+  Trash2,
   Utensils,
   X,
 } from 'lucide-react';
@@ -36,7 +41,22 @@ import {
   type FatLossRecipe,
   type RecipeFilter,
 } from '../../domain/recipes/fatLossRecipes';
-import { addMealEntry, db, mergeAllFoods } from '../../storage/db';
+import {
+  buildAssistantRecipePrompt,
+  fetchHowToCookCatalog,
+  fetchOpenRecipeDetail,
+  parseFreeformRecipeText,
+  searchHowToCookCatalog,
+  type OpenRecipeCatalogItem,
+} from '../../domain/recipes/openRecipes';
+import {
+  addMealEntry,
+  db,
+  deleteUserRecipe,
+  getSavedRecipes,
+  mergeAllFoods,
+  saveUserRecipe,
+} from '../../storage/db';
 import { defaultMealByHour, useAppStore } from '../../store/useAppStore';
 import { hapticLight, hapticMedium } from '../../platform/adapter';
 import {
@@ -67,6 +87,7 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
 
   const customFoods = useLiveQuery(() => db.customFoods.toArray(), [], []);
   const foodEdits = useLiveQuery(() => db.foodEdits.toArray(), [], []);
+  const savedRecipes = useLiveQuery(() => getSavedRecipes(), [], [] as FatLossRecipe[]);
   const todayMeals = useLiveQuery(
     () => db.meals.where('date').equals(selectedDate).toArray(),
     [selectedDate],
@@ -86,15 +107,26 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
   const [filter, setFilter] = useState<RecipeFilter>('all');
   const [showAllChips, setShowAllChips] = useState(false);
 
-  // 可选 AI 厨神现生成的专属菜谱
-  const [aiRecipes, setAiRecipes] = useState<FatLossRecipe[]>([]);
+  // 免费高速大模型定制状态
   const [aiLoading, setAiLoading] = useState(false);
+
+  // 开源 374 道中文全库（HowToCook）联网搜索状态
+  const [openCatalog, setOpenCatalog] = useState<OpenRecipeCatalogItem[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [loadingOpenPath, setLoadingOpenPath] = useState<string | null>(null);
+
+  // 粘贴小布/小V/小爱/豆包/小红书菜谱导入弹窗
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
 
   // 菜谱详情教学弹窗状态
   const [activeRecipe, setActiveRecipe] = useState<FatLossRecipe | null>(null);
   const [portionScale, setPortionScale] = useState<'0.7' | '1' | '1.3'>('1');
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
   const [logMealKey, setLogMealKey] = useState<MealKey>(() => defaultMealByHour());
+
+  const savedIdSet = useMemo(() => new Set(savedRecipes.map((r) => r.id)), [savedRecipes]);
 
   const matches = useMemo(
     () =>
@@ -103,10 +135,45 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
         allFoods,
         filter,
         scale: 1,
-        extraRecipes: aiRecipes,
+        extraRecipes: savedRecipes,
       }),
-    [selectedIngredients, allFoods, filter, aiRecipes],
+    [selectedIngredients, allFoods, filter, savedRecipes],
   );
+
+  const openMatches = useMemo(() => {
+    if (!openCatalog.length) return [];
+    return searchHowToCookCatalog(openCatalog, selectedIngredients, 12);
+  }, [openCatalog, selectedIngredients]);
+
+  const loadOpenCatalog = async (silent = false) => {
+    if (catalogLoading || openCatalog.length > 0) return;
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      const items = await fetchHowToCookCatalog();
+      setOpenCatalog(items);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '联网菜谱库加载失败';
+      setCatalogError(msg);
+      if (!silent) showToast(msg, 'error');
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  // 当用户输入的冷门食材在本地 20 道库中无命中时，自动静默拉取 374 道开源中文全库（单测环境不发真实外网请求）
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    if (
+      selectedIngredients.length > 0 &&
+      matches.length === 0 &&
+      openCatalog.length === 0 &&
+      !catalogLoading &&
+      !catalogError
+    ) {
+      void loadOpenCatalog(true);
+    }
+  }, [selectedIngredients.length, matches.length]);
 
   const activeDetail = useMemo(() => {
     if (!activeRecipe) return null;
@@ -145,23 +212,47 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
     setLogMealKey(defaultMealByHour());
   };
 
+  const handleOpenWebRecipe = async (entry: OpenRecipeCatalogItem) => {
+    void hapticLight();
+    setLoadingOpenPath(entry.path);
+    try {
+      const recipe = await fetchOpenRecipeDetail(entry, allFoods);
+      setActiveRecipe(recipe);
+      setPortionScale('1');
+      setCheckedSteps([]);
+      setLogMealKey(defaultMealByHour());
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '拉取做法失败', 'error');
+    } finally {
+      setLoadingOpenPath(null);
+    }
+  };
+
   const handleAiCustomRecipe = async () => {
-    if (!selectedIngredients.length) {
+    const targetIngredients =
+      selectedIngredients.length > 0
+        ? selectedIngredients
+        : parseFridgeInputText(inputVal);
+    if (!targetIngredients.length) {
       showToast('先输入或点选 1–3 样手头食材吧', 'error');
       return;
+    }
+    if (selectedIngredients.length === 0) {
+      setSelectedIngredients(targetIngredients);
+      setInputVal('');
     }
     setAiLoading(true);
     try {
       const recipe = await generateCustomRecipeWithAi({
-        ingredients: selectedIngredients,
+        ingredients: targetIngredients,
         config: aiConfig,
         remainingKcal,
       });
-      setAiRecipes((prev) => [recipe, ...prev]);
+      await saveUserRecipe(recipe);
       setActiveRecipe(recipe);
       setPortionScale('1');
       setCheckedSteps([]);
-      showToast(`AI 厨神已为你定制「${recipe.name}」并算好热量！`, 'success');
+      showToast(`已为你定制「${recipe.name}」并永久收藏！`, 'success');
     } catch (e) {
       const msg = e instanceof Error ? e.message : '定制失败，请稍后重试';
       showToast(msg, 'error');
@@ -170,6 +261,47 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
       }
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const handleCopyAssistantPrompt = async () => {
+    const prompt = buildAssistantRecipePrompt(selectedIngredients, remainingKcal);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      showToast('已复制提问词！去小布/小爱/豆包粘贴发问，再把回答贴回来即可', 'success');
+    } catch {
+      setImportText(prompt);
+      showToast('已填入提问词，长按全选复制去问小布或豆包即可');
+    }
+  };
+
+  const handleImportFreeformRecipe = async () => {
+    try {
+      const parsed = parseFreeformRecipeText(importText, allFoods);
+      await saveUserRecipe(parsed);
+      setImportText('');
+      setImportOpen(false);
+      setActiveRecipe(parsed);
+      setPortionScale('1');
+      setCheckedSteps([]);
+      showToast(`已解析「${parsed.name}」并按本地库算好热量！`, 'success');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '解析失败', 'error');
+    }
+  };
+
+  const handleToggleSaveActive = async () => {
+    if (!activeRecipe) return;
+    void hapticLight();
+    if (savedIdSet.has(activeRecipe.id)) {
+      await deleteUserRecipe(activeRecipe.id);
+      showToast('已从我的菜谱收藏中移除');
+    } else {
+      await saveUserRecipe({
+        ...activeRecipe,
+        isAiGenerated: true,
+      });
+      showToast(`已永久收藏「${activeRecipe.name}」`, 'success');
     }
   };
 
@@ -208,7 +340,7 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-ink">懒人减脂餐</h1>
           <p className="mt-1 text-xs text-muted">
-            输入手头现有食材，自动推荐零失败做法并精准算好热量
+            本地精挑 + 374 道开源全库直连 + 免费 AI 厨神 + 外部助手菜谱秒算热量
           </p>
         </div>
 
@@ -233,7 +365,7 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
                 addIngredientsFromInput();
               }
             }}
-            placeholder="输入现有食材（空格分隔，如：鸡胸 番茄 鸡蛋）"
+            placeholder="输入现有食材（空格分隔，如：茄子 牛肉 鸡蛋）"
             className="min-w-0 flex-1 rounded-2xl bg-surface-subtle px-3.5 py-2.5 text-sm text-ink border border-border/50 outline-none focus:border-avocado"
           />
           <Button size="sm" onClick={addIngredientsFromInput} disabled={!inputVal.trim()}>
@@ -242,9 +374,9 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
           </Button>
         </div>
 
-        {/* 已选食材条 + AI 定制入口 */}
+        {/* 已选食材条 */}
         {selectedIngredients.length > 0 && (
-          <div className="rounded-2xl bg-avocado-soft/45 border border-avocado/25 p-3 space-y-2.5">
+          <div className="rounded-2xl bg-avocado-soft/45 border border-avocado/25 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-ink">
                 已选冰箱食材（{selectedIngredients.length}）
@@ -270,25 +402,35 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
                 </button>
               ))}
             </div>
-
-            <Button
-              size="sm"
-              variant="accent"
-              className="w-full"
-              disabled={aiLoading}
-              onClick={() => void handleAiCustomRecipe()}
-            >
-              {aiLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
-              {aiLoading
-                ? '正在为你定制减脂餐并核算精准热量…'
-                : '用这些食材让 AI 厨神定制一道专属懒人菜'}
-            </Button>
           </div>
         )}
+
+        {/* 无限菜谱双引擎入口：免费高速 AI 厨神 + 外部助手/小红书零权限粘贴算热量 */}
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            size="sm"
+            variant="accent"
+            disabled={aiLoading}
+            onClick={() => void handleAiCustomRecipe()}
+            className="w-full px-2.5"
+          >
+            {aiLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">{aiLoading ? '定制中…' : 'AI 厨神定制'}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setImportOpen(true)}
+            className="w-full px-2.5"
+          >
+            <ClipboardPaste className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">导入小布/小红书</span>
+          </Button>
+        </div>
 
         {/* 常见冰箱食材 1 秒点选 */}
         <div className="space-y-2">
@@ -331,6 +473,76 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
         </div>
       </Card>
 
+      {/* 开源 374 道中文全库（HowToCook）免 Key 联网匹配区 */}
+      <Card className="p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Globe className="h-4 w-4 text-avocado shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold text-ink truncate">
+                联网搜 374 道开源中文全库
+              </div>
+              <div className="text-[11px] text-muted truncate">
+                免 Key · 0 费用 · 点击任意菜品实时拉取步骤并算热量
+              </div>
+            </div>
+          </div>
+
+          {openCatalog.length === 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={catalogLoading}
+              onClick={() => void loadOpenCatalog(false)}
+            >
+              {catalogLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '展开全库'}
+            </Button>
+          )}
+        </div>
+
+        {catalogError && (
+          <div className="rounded-xl bg-danger-soft/70 px-3 py-2 text-xs text-danger">
+            {catalogError}
+          </div>
+        )}
+
+        {openCatalog.length > 0 && (
+          <div className="space-y-2">
+            {openMatches.length === 0 ? (
+              <p className="text-xs text-muted">
+                374 道开源库中暂无直接包含该关键词的菜名，点上方「AI 厨神定制」可无限现编做法。
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {openMatches.map((entry) => {
+                  const busy = loadingOpenPath === entry.path;
+                  return (
+                    <button
+                      key={entry.path}
+                      type="button"
+                      disabled={Boolean(loadingOpenPath)}
+                      onClick={() => void handleOpenWebRecipe(entry)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition cursor-pointer',
+                        entry.healthyHint
+                          ? 'border-avocado/40 bg-avocado-soft/50 text-ink hover:border-avocado'
+                          : 'border-border/60 bg-surface-subtle/70 text-ink hover:border-avocado/60',
+                      )}
+                    >
+                      {busy && <Loader2 className="h-3 w-3 animate-spin text-avocado" />}
+                      <span>{entry.name}</span>
+                      <span className="text-[10px] font-medium text-muted">
+                        {entry.healthyHint ? '清淡' : entry.category}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
       {/* 懒人筛选条 */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {FILTERS.map((f) => {
@@ -358,11 +570,11 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
 
       {/* 推荐减脂餐卡片列表 */}
       {matches.length === 0 ? (
-        <Card className="py-10 text-center space-y-3">
+        <Card className="py-8 text-center space-y-3">
           <ChefHat className="mx-auto h-8 w-8 text-muted" />
-          <div className="text-sm font-bold text-ink">本地食谱库里暂无完全匹配的组合</div>
+          <div className="text-sm font-bold text-ink">本地 20 道精挑库里暂无完全匹配的组合</div>
           <p className="text-xs text-muted max-w-xs mx-auto">
-            你可以点上方「用这些食材让 AI 厨神定制一道专属懒人菜」，或放宽筛选条件看看其他快手菜。
+            可以直接点上方「联网 374 道全库」的菜品，或用「AI 厨神定制」现做专属菜谱！
           </p>
           <div className="flex justify-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
@@ -394,7 +606,9 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <h2 className="text-base font-extrabold text-ink truncate">{recipe.name}</h2>
-                      {recipe.isAiGenerated && <Badge tone="yolk">AI 定制</Badge>}
+                      {(recipe.isAiGenerated || savedIdSet.has(recipe.id)) && (
+                        <Badge tone="yolk">{recipe.sourceLabel ? recipe.sourceLabel.split(' · ')[0] : '已收藏'}</Badge>
+                      )}
                     </div>
                     <p className="mt-0.5 text-xs text-muted line-clamp-1">{recipe.subtitle}</p>
                   </div>
@@ -457,14 +671,53 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
         </div>
       )}
 
-      {/* 减脂餐详细做法教学 + 实时份量算热量 + 一键记入今日弹窗 */}
+      {/* 零权限外部助手/小红书剪贴板导入弹窗 */}
+      <ModalSheet
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="导入小布 / 豆包 / 小红书菜谱"
+        subtitle="零高危权限！把你在手机助手或小红书搜到的菜谱贴进来，自动拆步骤并按本地库精准算热量"
+        maxWidthClass="md:max-w-lg"
+        footer={
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => void handleCopyAssistantPrompt()}>
+              <Copy className="h-3.5 w-3.5" />
+              复制提问词
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={importText.trim().length < 6}
+              onClick={() => void handleImportFreeformRecipe()}
+            >
+              自动拆解并算热量
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-egg-yolk-soft/55 border border-egg-yolk/30 p-3 text-xs leading-relaxed text-ink">
+            <b>超省事用法：</b>先点左下角「复制提问词」→ 去问你的<b>小布 / 小V / 小爱 / 豆包</b> → 把回答全文复制粘贴到下方，立刻生成带精准热量的减脂食谱卡并永久收藏！
+          </div>
+          <textarea
+            rows={7}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder={'粘贴任意菜谱文字，例如：\n黑椒杏鲍菇炒鸡胸\n食材：鸡胸肉 150g、香菇 100g、西兰花 120g、食用油 5g\n1. 鸡胸切片加生抽黑胡椒腌5分钟\n2. 少油翻炒熟透出锅'}
+            className="w-full rounded-2xl bg-surface-subtle p-3.5 text-xs leading-relaxed text-ink border border-border/50 outline-none focus:border-avocado resize-none"
+          />
+        </div>
+      </ModalSheet>
+
+      {/* 减脂餐详细做法教学 + 实时份量算热量 + 收藏 + 一键记入今日弹窗 */}
       <ModalSheet
         open={Boolean(activeDetail)}
         onClose={() => setActiveRecipe(null)}
         title={activeDetail?.recipe.name ?? ''}
         subtitle={
           activeDetail
-            ? `${activeDetail.recipe.cookTimeMin} 分钟 · ${activeDetail.recipe.tool} · ${activeDetail.recipe.difficulty}`
+            ? `${activeDetail.recipe.cookTimeMin} 分钟 · ${activeDetail.recipe.tool}${
+                activeDetail.recipe.sourceLabel ? ` · ${activeDetail.recipe.sourceLabel}` : ''
+              }`
             : undefined
         }
         maxWidthClass="md:max-w-xl"
@@ -472,7 +725,6 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
           activeDetail ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-muted">记入餐次：</span>
                 <div className="flex items-center gap-1">
                   {MEALS.map((m) => (
                     <button
@@ -490,6 +742,23 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleSaveActive()}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2.5 py-1 text-[11px] font-bold text-ink hover:opacity-85 cursor-pointer"
+                >
+                  {savedIdSet.has(activeDetail.recipe.id) ? (
+                    <>
+                      <Trash2 className="h-3 w-3 text-danger" />
+                      取消收藏
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-3 w-3 text-avocado" />
+                      收藏菜谱
+                    </>
+                  )}
+                </button>
               </div>
               <Button size="lg" onClick={() => void handleLogRecipeToToday()}>
                 <Utensils className="h-4 w-4" />
@@ -554,7 +823,7 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
                       key={`${ing.name}-${i}`}
                       className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
                     >
-                      <div className="min-w-0 flex items-center gap-1.5">
+                      <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-ink">{ing.name}</span>
                         <span className="text-[11px] text-muted">({ing.unitHint})</span>
                         {inFridge && (
@@ -574,13 +843,13 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
 
               {activeDetail.recipe.seasonings.length > 0 && (
                 <div className="rounded-2xl bg-surface-subtle/75 px-3.5 py-2 text-[11px] text-muted">
-                  <b className="text-ink">懒人调味：</b>
+                  <b className="text-ink">调味参考：</b>
                   {activeDetail.recipe.seasonings.join(' · ')}
                 </div>
               )}
             </div>
 
-            {/* 懒人分步教学（支持边做边打勾） */}
+            {/* 懒人分步教学 */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-ink">懒人分步做法教学（点步骤可打勾）</span>

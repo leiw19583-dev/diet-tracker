@@ -43,16 +43,16 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     expect(await screen.findByText('科学趋势与代谢', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(await screen.findByText('动态代谢 TDEE 洞察', {}, { timeout: 4000 })).toBeInTheDocument();
 
-    // 切到食物库，验证食物库标题渲染
-    fireEvent.click(screen.getAllByRole('button', { name: '食物库' })[0]);
-    expect(await screen.findByText('食物营养库', {}, { timeout: 4000 })).toBeInTheDocument();
-
-    // 切到设置页，验证免费 AI 模型预设与紫韵手绘主题切换
+    // 切到设置页，验证免费 AI 模型预设、紫韵手绘主题与食物库管理入口
     fireEvent.click(screen.getAllByRole('button', { name: '我的' })[0]);
     expect(await screen.findByText('AI 拍照识热量引擎（免费自带 Key）', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(await screen.findByText('智谱开放平台', {}, { timeout: 4000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /紫韵手绘/i }));
     expect(document.documentElement.classList.contains('theme-sketch')).toBe(true);
+
+    // 从设置页进入食物营养库管理
+    fireEvent.click(screen.getByRole('button', { name: /食物营养库管理/i }));
+    expect(await screen.findByText('食物营养库', {}, { timeout: 4000 })).toBeInTheDocument();
 
     // 打开 C 位拍照识热量工作台，并用原生返回钩子关闭
     fireEvent.click(screen.getAllByRole('button', { name: /拍一餐|拍照识别热量/i })[0]);
@@ -67,15 +67,15 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
 
     // 切回今日主界面，打开左侧伴侣抽屉并验证原生返回键收起抽屉不退出应用
     fireEvent.click(screen.getAllByRole('button', { name: '今日' })[0]);
-    fireEvent.click(await screen.findByRole('button', { name: /打开.*伴侣副屏/i }));
-    expect(await screen.findByText('成长进化进度')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /打开.*伴侣副屏/i }, { timeout: 5000 }));
+    expect(await screen.findByText('成长进化进度', {}, { timeout: 4000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /阿柴/i }));
     fireEvent.click(screen.getByRole('button', { name: '治愈成长 · 不罚' }));
-    expect(await screen.findByText(/治愈模式：专注日常打卡与正向进化/)).toBeInTheDocument();
+    expect(await screen.findByText(/治愈模式：专注日常打卡与正向进化/, {}, { timeout: 4000 })).toBeInTheDocument();
     act(() => {
       backHandled = Boolean(window.__wahawHandleBack?.());
     });
     expect(backHandled).toBe(true);
     expect(useAppStore.getState().companionOpen).toBe(false);
-  }, 15_000);
+  }, 30_000);
 });

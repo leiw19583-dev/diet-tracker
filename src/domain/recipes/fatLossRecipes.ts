@@ -40,6 +40,7 @@ export interface FatLossRecipe {
   steps: readonly string[];
   fatLossTip: string;
   isAiGenerated?: boolean;
+  sourceLabel?: string;
 }
 
 export interface ComputedRecipeIngredient extends RecipeIngredientSpec {
@@ -799,10 +800,18 @@ export async function generateCustomRecipeWithAi(params: {
   const { ingredients, config, remainingKcal, fetchImpl } = params;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
   const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
-  const model = (config.model || preset?.defaultModel || '').trim();
   const cleanKey = config.apiKey.replace(/\s+/g, '');
 
-  if (!baseUrl || !model || (preset?.requiresKey !== false && !cleanKey)) {
+  // 菜谱生成属于纯文本任务：智谱与硅基流动优先自动走永久免费高速文本模型，绝不占用拥挤的视觉模型或触发付费搜索
+  const textModelCandidates: string[] =
+    config.provider === 'zhipu'
+      ? ['glm-4-flash', 'glm-4.5-flash', config.model || 'glm-4.6v-flash']
+      : config.provider === 'siliconflow'
+        ? ['Qwen/Qwen2.5-7B-Instruct', config.model || 'Qwen/Qwen2.5-VL-7B-Instruct']
+        : [(config.model || preset?.defaultModel || '').trim()];
+
+  const primaryModel = textModelCandidates[0];
+  if (!baseUrl || !primaryModel || (preset?.requiresKey !== false && !cleanKey)) {
     throw new Error('请先在「我的」页配置免费的 AI API Key，即可解锁冰箱冷门食材 AI 定制。');
   }
 
@@ -830,9 +839,10 @@ ${budgetHint}
 }`;
 
   let rawText = '';
+  let usedModel = primaryModel;
   if (preset?.isGeminiNative) {
     const res = await platformHttpJson({
-      url: `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
+      url: `${baseUrl}/models/${encodeURIComponent(primaryModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       timeoutMs: 45_000,
@@ -850,31 +860,43 @@ ${budgetHint}
   } else {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
-    const body: Record<string, unknown> = {
-      model,
-      temperature: 0.4,
-      max_tokens: 1400,
-      messages: [{ role: 'user', content: prompt }],
-    };
-    if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
-      body.thinking = { type: 'disabled' };
+
+    let lastErrMsg = '定制失败，请稍后重试';
+    for (const candidateModel of textModelCandidates) {
+      const body: Record<string, unknown> = {
+        model: candidateModel,
+        temperature: 0.4,
+        max_tokens: 1400,
+        messages: [{ role: 'user', content: prompt }],
+      };
+      if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(candidateModel)) {
+        body.thinking = { type: 'disabled' };
+      }
+      const res = await platformHttpJson({
+        url: `${baseUrl}/chat/completions`,
+        method: 'POST',
+        headers,
+        timeoutMs: 45_000,
+        fetchImpl,
+        body,
+      });
+      if (res.ok) {
+        const data = res.data as {
+          choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+        };
+        const content = data?.choices?.[0]?.message?.content;
+        rawText = Array.isArray(content)
+          ? content.map((c) => c.text ?? '').join('')
+          : (content ?? '');
+        usedModel = candidateModel;
+        break;
+      }
+      lastErrMsg = `定制失败（${extractApiErrorMessage(res)}）`;
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(lastErrMsg);
+      }
     }
-    const res = await platformHttpJson({
-      url: `${baseUrl}/chat/completions`,
-      method: 'POST',
-      headers,
-      timeoutMs: 45_000,
-      fetchImpl,
-      body,
-    });
-    if (!res.ok) throw new Error(`定制失败（${extractApiErrorMessage(res)}）`);
-    const data = res.data as {
-      choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
-    };
-    const content = data?.choices?.[0]?.message?.content;
-    rawText = Array.isArray(content)
-      ? content.map((c) => c.text ?? '').join('')
-      : (content ?? '');
+    if (!rawText.trim()) throw new Error(lastErrMsg);
   }
 
   const parsed = AiRecipeSchema.parse(extractJsonObject(rawText));
@@ -891,5 +913,6 @@ ${budgetHint}
     steps: parsed.steps,
     fatLossTip: parsed.fatLossTip,
     isAiGenerated: true,
+    sourceLabel: `AI 定制 · ${usedModel}`,
   };
 }

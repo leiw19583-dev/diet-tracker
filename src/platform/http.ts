@@ -120,6 +120,51 @@ export async function platformHttpJson(
   }
 }
 
+export async function platformHttpText(
+  url: string,
+  timeoutMs = 15_000,
+  fetchImpl?: typeof fetch,
+): Promise<{ ok: boolean; status: number; text: string }> {
+  if (!fetchImpl && Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.request({
+      url,
+      method: 'GET',
+      headers: {
+        Accept: 'text/plain, text/markdown, text/html, */*',
+        'User-Agent': 'wahaw/2.0 (Android)',
+      },
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+      responseType: 'text',
+    });
+    const text =
+      typeof res.data === 'string'
+        ? res.data
+        : res.data == null
+          ? ''
+          : String(res.data);
+    return {
+      ok: res.status >= 200 && res.status < 300,
+      status: res.status,
+      text,
+    };
+  }
+
+  const fetchFn = fetchImpl ?? globalThis.fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetchFn(url, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    const text = await resp.text().catch(() => '');
+    return { ok: resp.ok, status: resp.status, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function extractApiErrorMessage(res: PlatformHttpResponse): string {
   if (res.data && typeof res.data === 'object') {
     const d = res.data as {
