@@ -22,8 +22,8 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
     keyGuideUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
     keyGuideSteps: [
-      '点下方直达链接登录智谱账号（直接进入「API 密钥管理」页，不用逛模型广场）',
-      '点「添加新的 API Key」→ 随便起个名字（如 wahaw）→ 复制生成的一串密钥',
+      '登录智谱账号后，先在右上角「个人中心 → 实名认证」完成个人实名认证（免费、无需充值；未实名时 API Key 无法启用）',
+      '再点下方直达链接进入「API 密钥管理」页（不用逛模型广场）→ 点「添加新的 API Key」复制密钥',
       '粘贴回下方输入框，点「一键自动探测免费模型」即可开拍！',
     ],
   },
@@ -42,8 +42,8 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     freeTierNote: '所有模型同样共用一把 API 密钥（AK），注册即送额度，托管阿里通义 Qwen2.5-VL 与 GLM 视觉模型。',
     keyGuideUrl: 'https://cloud.siliconflow.cn/account/ak',
     keyGuideSteps: [
-      '点下方直达链接登录硅基流动（直达「API 密钥」页）',
-      '点击「新建 API 密钥」，复制 sk- 开头的密钥',
+      '登录硅基流动账号，按页面提示先完成个人实名认证（免费，否则部分接口受限）',
+      '点下方直达链接进入「API 密钥」页 → 点击「新建 API 密钥」，复制 sk- 开头的密钥',
       '粘贴回下方输入框，点「一键自动探测免费模型」验证可用性',
     ],
   },
