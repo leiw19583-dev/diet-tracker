@@ -1,18 +1,18 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
     },
   },
   build: {
-    target: 'es2020',
+    target: 'chrome87',
+    cssTarget: 'chrome87',
     rollupOptions: {
       output: {
         manualChunks: {

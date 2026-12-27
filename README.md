@@ -34,7 +34,7 @@
 
 ## 技术栈
 
-- **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS v4 · Motion · Lucide Icons
+- **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4（兼容 Android WebView 91+） · Motion · Lucide Icons
 - **数据与状态**：Dexie.js v4 · Zustand v5 · Zod · MiniSearch · fflate
 - **跨端客户端**：Capacitor 7（Android 原生相机、文件系统、触觉反馈、分享）· `@zxing/browser` 条码扫码 · PWA
 - **测试与发版**：Vitest · Testing Library · fake-indexeddb · GitHub Actions 自动构建 Android APK

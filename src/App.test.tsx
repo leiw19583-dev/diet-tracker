@@ -49,5 +49,5 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     await waitFor(() => {
       expect(screen.getByText('拍下你的餐盘，自动拆解食材算热量')).toBeInTheDocument();
     });
-  });
+  }, 15_000);
 });

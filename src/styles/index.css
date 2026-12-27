@@ -1,27 +1,6 @@
-@import "tailwindcss";
-
-@theme {
-  --color-canvas: var(--bg-canvas);
-  --color-surface: var(--bg-surface);
-  --color-surface-subtle: var(--bg-subtle);
-  --color-ink: var(--text-ink);
-  --color-muted: var(--text-muted);
-  --color-border: var(--border-line);
-
-  --color-avocado: var(--brand-avocado);
-  --color-avocado-soft: var(--brand-avocado-soft);
-  --color-egg-yolk: var(--brand-yolk);
-  --color-egg-yolk-soft: var(--brand-yolk-soft);
-
-  --color-macro-p: var(--macro-protein);
-  --color-macro-c: var(--macro-carb);
-  --color-macro-f: var(--macro-fat);
-  --color-danger: var(--semantic-danger);
-  --color-danger-soft: var(--semantic-danger-soft);
-
-  --font-sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-display: "DIN Alternate", "Bahnschrift", "SF Pro Rounded", ui-rounded, system-ui, sans-serif;
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 :root {
   color-scheme: light;
@@ -31,17 +10,27 @@
   --text-ink: #1b241f;
   --text-muted: #6c7770;
   --border-line: #eae5dc;
-
   --brand-avocado: #2f855a;
-  --brand-avocado-soft: #e6f4ec;
   --brand-yolk: #f59e0b;
-  --brand-yolk-soft: #fef3c7;
 
-  --macro-protein: #10b981;
-  --macro-carb: #f59e0b;
-  --macro-fat: #f43f5e;
-  --semantic-danger: #dc2626;
-  --semantic-danger-soft: #fee2e2;
+  /* RGB 通道令牌：100% 兼容 Chrome 80+ / Android WebView 91 的透明度修饰符 */
+  --bg-canvas-rgb: 250 248 244;
+  --bg-surface-rgb: 255 255 255;
+  --bg-subtle-rgb: 242 239 232;
+  --text-ink-rgb: 27 36 31;
+  --text-muted-rgb: 108 119 112;
+  --border-line-rgb: 234 229 220;
+
+  --brand-avocado-rgb: 47 133 90;
+  --brand-avocado-soft-rgb: 230 244 236;
+  --brand-yolk-rgb: 245 158 11;
+  --brand-yolk-soft-rgb: 254 243 199;
+
+  --macro-p-rgb: 16 185 129;
+  --macro-c-rgb: 245 158 11;
+  --macro-f-rgb: 244 63 94;
+  --danger-rgb: 220 38 38;
+  --danger-soft-rgb: 254 226 226;
 }
 
 .dark {
@@ -52,17 +41,26 @@
   --text-ink: #f1f5f2;
   --text-muted: #8f9e95;
   --border-line: #2a332e;
-
   --brand-avocado: #4ade80;
-  --brand-avocado-soft: rgba(74, 222, 128, 0.14);
   --brand-yolk: #fbbf24;
-  --brand-yolk-soft: rgba(251, 191, 36, 0.16);
 
-  --macro-protein: #34d399;
-  --macro-carb: #fbbf24;
-  --macro-fat: #fb7185;
-  --semantic-danger: #f87171;
-  --semantic-danger-soft: rgba(248, 113, 113, 0.16);
+  --bg-canvas-rgb: 17 21 19;
+  --bg-surface-rgb: 25 31 28;
+  --bg-subtle-rgb: 34 42 37;
+  --text-ink-rgb: 241 245 242;
+  --text-muted-rgb: 143 158 149;
+  --border-line-rgb: 42 51 46;
+
+  --brand-avocado-rgb: 74 222 128;
+  --brand-avocado-soft-rgb: 26 54 38;
+  --brand-yolk-rgb: 251 191 36;
+  --brand-yolk-soft-rgb: 64 49 18;
+
+  --macro-p-rgb: 52 211 153;
+  --macro-c-rgb: 251 191 36;
+  --macro-f-rgb: 251 113 133;
+  --danger-rgb: 248 113 113;
+  --danger-soft-rgb: 66 28 31;
 }
 
 html,
@@ -72,7 +70,7 @@ body,
 }
 
 body {
-  font-family: var(--font-sans);
+  font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   -webkit-tap-highlight-color: transparent;
@@ -80,7 +78,7 @@ body {
 }
 
 .num-display {
-  font-family: var(--font-display);
+  font-family: "DIN Alternate", "Bahnschrift", "SF Pro Rounded", ui-rounded, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 

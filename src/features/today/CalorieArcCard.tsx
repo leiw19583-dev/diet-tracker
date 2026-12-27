@@ -74,7 +74,7 @@ export function CalorieArcCard({
   ] as const;
 
   return (
-    <Card className="relative overflow-hidden">
+    <Card className="relative overflow-hidden px-3.5 py-5 sm:p-5">
       {/* 极淡的暖光背景装饰 */}
       <div
         aria-hidden="true"
@@ -82,19 +82,19 @@ export function CalorieArcCard({
       />
 
       {/* 顶部主仪表盘区 */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="text-center">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-2">
+        <div className="min-w-0 text-center">
           <div className="inline-flex items-center gap-1 text-xs font-medium text-muted whitespace-nowrap">
-            <Utensils className="h-3.5 w-3.5 text-avocado" />
+            <Utensils className="h-3.5 w-3.5 text-avocado shrink-0" />
             <span>已摄入</span>
           </div>
           <div className="num-display mt-1 text-2xl sm:text-[28px] font-extrabold text-ink">
             {Math.round(totals.kcal)}
           </div>
-          <div className="text-[11px] text-muted">目标 {budget}</div>
+          <div className="text-[11px] text-muted whitespace-nowrap">目标 {budget}</div>
         </div>
 
-        <div className="relative flex h-[176px] w-[176px] items-center justify-center">
+        <div className="relative flex h-[152px] w-[152px] sm:h-[176px] sm:w-[176px] items-center justify-center">
           <svg viewBox="0 0 180 180" className="h-full w-full overflow-visible" aria-hidden="true">
             <defs>
               <linearGradient id="wahawArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -141,7 +141,7 @@ export function CalorieArcCard({
               initial={{ scale: 0.94, opacity: 0.7 }}
               animate={{ scale: 1, opacity: 1 }}
               className={cn(
-                'num-display text-[44px] font-extrabold leading-none tracking-tight mt-0.5',
+                'num-display text-[38px] sm:text-[44px] font-extrabold leading-none tracking-tight mt-0.5',
                 over ? 'text-danger' : 'text-ink',
               )}
             >
@@ -154,17 +154,17 @@ export function CalorieArcCard({
         <button
           type="button"
           onClick={onEditBurned}
-          className="group rounded-2xl py-2 px-1 text-center hover:bg-surface-subtle transition cursor-pointer"
+          className="group min-w-0 rounded-2xl py-2 px-1 text-center hover:bg-surface-subtle transition cursor-pointer"
         >
           <div className="inline-flex items-center gap-1 text-xs font-medium text-muted whitespace-nowrap">
-            <Flame className="h-3.5 w-3.5 text-egg-yolk" />
-            <span>运动消耗</span>
+            <Flame className="h-3.5 w-3.5 text-egg-yolk shrink-0" />
+            <span>已消耗</span>
           </div>
           <div className="num-display mt-1 text-2xl sm:text-[28px] font-extrabold text-ink">
             {Math.round(burned)}
           </div>
-          <div className="text-[11px] font-semibold text-avocado group-hover:underline">
-            {burned > 0 ? '点击修改' : '+ 记录运动'}
+          <div className="text-[11px] font-semibold text-avocado whitespace-nowrap group-hover:underline">
+            {burned > 0 ? '点击修改' : '+ 记录'}
           </div>
         </button>
       </div>

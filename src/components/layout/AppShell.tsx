@@ -179,29 +179,31 @@ export function AppShell({
         </div>
       </nav>
 
-      {/* 全局 Toast 提示 */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            role="status"
-            aria-live="polite"
-            className={cn(
-              'fixed left-1/2 bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-8 z-[70] -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-semibold shadow-xl whitespace-nowrap max-w-[92vw] truncate',
-              toast.tone === 'error'
-                ? 'bg-danger text-white'
-                : toast.tone === 'success'
-                  ? 'bg-avocado text-white dark:text-[#0d1912]'
-                  : 'bg-ink text-canvas',
-            )}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* 全局 Toast 提示（外层 flex 居中，避免 motion transform 覆盖水平偏移） */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-8 z-[70] flex justify-center px-4">
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              role="status"
+              aria-live="polite"
+              className={cn(
+                'rounded-full px-5 py-2.5 text-sm font-semibold shadow-xl whitespace-nowrap max-w-[92vw] truncate',
+                toast.tone === 'error'
+                  ? 'bg-danger text-white'
+                  : toast.tone === 'success'
+                    ? 'bg-avocado text-white dark:text-[#0d1912]'
+                    : 'bg-ink text-canvas',
+              )}
+            >
+              {toast.message}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
