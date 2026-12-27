@@ -204,15 +204,28 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                   ))}
                 </ol>
                 {activePreset.keyGuideUrl && (
-                  <a
-                    href={activePreset.keyGuideUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 font-bold text-avocado border border-border hover:border-avocado transition whitespace-nowrap w-fit"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                    直达 API 密钥页（不用找模型）
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <a
+                      href={activePreset.keyGuideUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 font-bold text-avocado border border-border hover:border-avocado transition whitespace-nowrap w-fit"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                      直达 API 密钥页（不用找模型）
+                    </a>
+                    {activePreset.financeOverviewUrl && (
+                      <a
+                        href={activePreset.financeOverviewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 font-bold text-ink border border-border hover:border-avocado transition whitespace-nowrap w-fit"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-avocado" />
+                        财务总览（查余额/确认 0 扣费）
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
             )}

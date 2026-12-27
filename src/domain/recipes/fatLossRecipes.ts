@@ -787,6 +787,75 @@ const AiRecipeSchema = z.object({
   fatLossTip: z.string().max(90).catch('少油高蛋白，按步骤做轻松控卡。'),
 });
 
+export interface AiChefModelInfo {
+  providerName: string;
+  modelName: string;
+  isFree: boolean;
+  priceBadge: string;
+  explanation: string;
+}
+
+/**
+ * 透明展示当前「AI 厨神定制」所使用的文本模型与收费说明（让用户明确放心免费使用）
+ */
+export function describeAiChefModel(config: AiProviderConfig): AiChefModelInfo {
+  if (config.provider === 'zhipu') {
+    return {
+      providerName: '智谱开放平台',
+      modelName: 'GLM-4-Flash（备用 GLM-4.5-Flash）',
+      isFree: true,
+      priceBadge: '免费 · 0 元',
+      explanation: '自动调用智谱官方免费文本模型，不消耗账户充值余额，最终热量由本地营养库二次精准核算。',
+    };
+  }
+  if (config.provider === 'siliconflow') {
+    return {
+      providerName: '硅基流动',
+      modelName: 'Qwen2.5-7B-Instruct',
+      isFree: true,
+      priceBadge: '免费 · 0 元',
+      explanation: '自动调用开源免费轻量文本模型，不消耗付费额度，热量由本地营养库二次核算。',
+    };
+  }
+  if (config.provider === 'ollama') {
+    return {
+      providerName: '本机 Ollama',
+      modelName: config.model || 'qwen2.5vl:7b',
+      isFree: true,
+      priceBadge: '离线永久免费',
+      explanation: '完全在你自己的电脑/局域网内运行，零出网、永久 0 费用。',
+    };
+  }
+  if (config.provider === 'gemini') {
+    return {
+      providerName: 'Google Gemini',
+      modelName: config.model || 'gemini-2.5-flash',
+      isFree: true,
+      priceBadge: '免费层级',
+      explanation: '使用 Google AI Studio 免费开发者配额生成做法，热量由本地营养库二次核算。',
+    };
+  }
+  if (config.provider === 'openrouter') {
+    const isFree = /:free$/i.test(config.model);
+    return {
+      providerName: 'OpenRouter',
+      modelName: config.model || 'qwen/qwen2.5-vl-72b-instruct:free',
+      isFree,
+      priceBadge: isFree ? '免费通道' : '按模型计费',
+      explanation: isFree
+        ? '当前为带 :free 后缀的免费开源路由模型，不扣费。'
+        : '当前所选模型可能按量计费，建议在「我的」切回智谱免费模型或带 :free 后缀模型。',
+    };
+  }
+  return {
+    providerName: '自定义接口',
+    modelName: config.model || '未指定模型',
+    isFree: false,
+    priceBadge: '自定义计费',
+    explanation: '按你自填的接口计费规则执行；推荐在「我的」选用智谱 GLM-4-Flash 免费通道。',
+  };
+}
+
 /**
  * 可选：使用用户自带的免费 AI API Key，把冰箱任意冷门食材定制成一道懒人减脂餐
  * （生成后依然由 computeRecipeNutrition 对照本地营养库做确定性热量核算！）

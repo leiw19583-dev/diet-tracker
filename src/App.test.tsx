@@ -31,12 +31,13 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
 
     expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
 
-    // 切到减脂餐做法页，点选现有食材并打开做法教学
+    // 切到减脂餐定制页，验证清爽食材定制台与免费模型透明说明
     fireEvent.click(screen.getAllByRole('button', { name: '减脂餐' })[0]);
     expect(await screen.findByText('懒人减脂餐', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText(/GLM-4-Flash/, {}, { timeout: 4000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '番茄' }));
     fireEvent.click(screen.getByRole('button', { name: '鸡蛋' }));
-    expect(await screen.findByText('番茄滑蛋嫩豆腐煲', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('已选现有食材（2）', {}, { timeout: 4000 })).toBeInTheDocument();
 
     // 切到科学趋势页，验证 EWMA 与动态 TDEE 模块渲染
     fireEvent.click(screen.getAllByRole('button', { name: '趋势' })[0]);

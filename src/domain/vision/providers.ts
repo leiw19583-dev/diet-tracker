@@ -19,8 +19,9 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
       { id: 'glm-4.5v', label: 'GLM-4.5V（新一代高精度）', free: false },
     ],
     requiresKey: true,
-    freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
+    freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方免费视觉模型与减脂餐 GLM-4-Flash 均不扣充值余额。',
     keyGuideUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
+    financeOverviewUrl: 'https://bigmodel.cn/finance-center/finance/overview',
     keyGuideSteps: [
       '登录智谱账号后，先在右上角「个人中心 → 实名认证」完成个人实名认证（免费、无需充值；未实名时 API Key 无法启用）',
       '再点下方直达链接进入「API 密钥管理」页（不用逛模型广场）→ 点「添加新的 API Key」复制密钥',

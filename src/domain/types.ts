@@ -176,6 +176,7 @@ export interface AiProviderPreset {
   requiresKey: boolean;
   freeTierNote: string;
   keyGuideUrl: string;
+  financeOverviewUrl?: string;
   keyGuideSteps: readonly string[];
   isGeminiNative?: boolean;
 }
