@@ -66,7 +66,7 @@ function renderScaledJpeg(
 
 /**
  * 图像预处理：
- * - 主图压至最长边 1024px、约 <= 220KB（兼顾识别细节与 2-4 秒极速上传）
+ * - 主图压至最长边 768px、约 <= 120KB（食物细节清晰且上传与视觉编码速度翻倍）
  * - 缩略图压至最长边 240px、约 <= 22KB（首页时间轴毫秒级流畅渲染）
  * - 计算 SHA-256 指纹用于同图去重缓存
  */
@@ -74,7 +74,7 @@ export async function preparePhotoFromSource(source: File | Blob | string): Prom
   const objectUrl = typeof source === 'string' ? source : URL.createObjectURL(source);
   try {
     const img = await loadImage(objectUrl);
-    const main = renderScaledJpeg(img, 1024, 0.82, 220 * 1024);
+    const main = renderScaledJpeg(img, 768, 0.78, 120 * 1024);
     const thumb = renderScaledJpeg(img, 240, 0.72, 24 * 1024);
     const hash = await sha256Hex(main.dataUrl);
     return {

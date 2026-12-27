@@ -106,6 +106,8 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
+    const sentBody = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+    expect(sentBody.thinking).toEqual({ type: 'disabled' });
     expect(raw.dishName).toBe('香煎鸡胸肉沙拉');
     expect(raw.ingredients).toHaveLength(2);
   });

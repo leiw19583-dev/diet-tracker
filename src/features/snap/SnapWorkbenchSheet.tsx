@@ -653,13 +653,13 @@ export function SnapWorkbenchSheet() {
                   <div className="text-xs font-bold text-ink">
                     离线兜底：保留这张照片，直接输菜名用本地规则推算
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <input
                       type="text"
                       value={offlineDishName}
                       onChange={(e) => setOfflineDishName(e.target.value)}
                       placeholder="例如：黄焖鸡米饭、番茄炒蛋、沙县鸡腿饭"
-                      className="flex-1 rounded-xl bg-surface px-3 py-2 text-sm text-ink border border-border outline-none focus:border-avocado"
+                      className="min-w-0 flex-1 rounded-xl bg-surface px-3 py-2 text-sm text-ink border border-border outline-none focus:border-avocado"
                     />
                     <Button size="sm" onClick={handleOfflineFallbackSave} disabled={!offlineDishName.trim()}>
                       推算并入账

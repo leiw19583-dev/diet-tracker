@@ -258,28 +258,34 @@ export async function analyzeFoodPhotoWithVlm(
         headers['X-Title'] = 'wahaw';
       }
 
+      const reqBody: Record<string, unknown> = {
+        model,
+        temperature: 0.2,
+        max_tokens: 1200,
+        messages: [
+          { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: userPrompt },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+      };
+      // 智谱 4.5 / 4.6 / 5.x 系列默认开启深度思考链，关闭后可从 30-50 秒降至 2-5 秒直出 JSON
+      if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
+        reqBody.thinking = { type: 'disabled' };
+      }
+
       const res = await platformHttpJson({
         url: `${baseUrl}/chat/completions`,
         method: 'POST',
         headers,
-        timeoutMs: 35_000,
+        timeoutMs: 65_000,
         signal,
         fetchImpl,
-        body: {
-          model,
-          temperature: 0.2,
-          max_tokens: 1200,
-          messages: [
-            { role: 'system', content: FOOD_VISION_SYSTEM_PROMPT },
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: userPrompt },
-                { type: 'image_url', image_url: { url: imageDataUrl } },
-              ],
-            },
-          ],
-        },
+        body: reqBody,
       });
 
       if (!res.ok) {
@@ -300,8 +306,11 @@ export async function analyzeFoodPhotoWithVlm(
     const raw = parseVisionJson(rawText);
     return { raw, rawText };
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('识别超时（超过 35 秒），请检查网络或切换更轻快的视觉模型。');
+    if (
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      (err instanceof Error && /timeout|timed out/i.test(err.message))
+    ) {
+      throw new Error('识别等待超时，请点「重试识别」，或在设置页切换到极速版 glm-4v-flash 模型。');
     }
     throw err;
   }
@@ -345,17 +354,21 @@ export async function testAiProviderConnection(
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+    const probeBody: Record<string, unknown> = {
+      model,
+      max_tokens: 16,
+      messages: [{ role: 'user', content: '回复 ok' }],
+    };
+    if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(model)) {
+      probeBody.thinking = { type: 'disabled' };
+    }
     const res = await platformHttpJson({
       url: `${baseUrl}/chat/completions`,
       method: 'POST',
       headers,
-      timeoutMs: 15_000,
+      timeoutMs: 20_000,
       fetchImpl,
-      body: {
-        model,
-        max_tokens: 16,
-        messages: [{ role: 'user', content: '回复 ok' }],
-      },
+      body: probeBody,
     });
     const latencyMs = Math.round(performance.now() - started);
     if (!res.ok) return { ok: false, latencyMs, message: `连接失败（${extractApiErrorMessage(res)}）` };
