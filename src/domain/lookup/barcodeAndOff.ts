@@ -1,5 +1,6 @@
 import type { FoodItem } from '../types';
 import { round1, safeNum } from '../nutrition/calculator';
+import { platformHttpJson } from '../../platform/http';
 
 const OFF_SEARCH_ENDPOINT = 'https://search.openfoodfacts.org/search';
 const OFF_BARCODE_ENDPOINT = 'https://world.openfoodfacts.org/api/v2/product';
@@ -62,12 +63,17 @@ export async function lookupBarcodeOpenFoodFacts(
     return { ok: false, error: '条形码格式不对，请输入或扫描 8–14 位商品条码。' };
   }
 
-  const fetchFn = fetchImpl ?? globalThis.fetch;
   try {
     const url = `${OFF_BARCODE_ENDPOINT}/${code}.json?fields=code,product_name,product_name_zh,brands,nutriments,serving_quantity`;
-    const resp = await fetchFn(url);
+    const resp = await platformHttpJson({
+      url,
+      method: 'GET',
+      headers: { 'User-Agent': 'wahaw/2.0 (Android)' },
+      timeoutMs: 10_000,
+      fetchImpl,
+    });
     if (!resp.ok) return { ok: false, error: `条码查询服务返回异常（HTTP ${resp.status}）。` };
-    const data = (await resp.json()) as {
+    const data = (resp.data ?? {}) as {
       status?: number;
       product?: {
         code?: string;
@@ -128,12 +134,17 @@ export async function searchOpenFoodFacts(
     return { items: hit.items, cached: true };
   }
 
-  const fetchFn = fetchImpl ?? globalThis.fetch;
   try {
     const url = `${OFF_SEARCH_ENDPOINT}?q=${encodeURIComponent(q)}&page_size=20&fields=code,product_name,brands,nutriments`;
-    const resp = await fetchFn(url);
+    const resp = await platformHttpJson({
+      url,
+      method: 'GET',
+      headers: { 'User-Agent': 'wahaw/2.0 (Android)' },
+      timeoutMs: 10_000,
+      fetchImpl,
+    });
     if (!resp.ok) return { items: [], cached: false, error: true };
-    const json = (await resp.json()) as {
+    const json = (resp.data ?? {}) as {
       hits?: Array<{
         code?: string;
         product_name?: string;

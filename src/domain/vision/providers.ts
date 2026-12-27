@@ -1,5 +1,6 @@
 import type { AiProviderConfig, AiProviderPreset } from '../types';
 import { VisionAnalysisSchema, type VisionAnalysisRaw } from '../schemas';
+import { extractApiErrorMessage, platformHttpJson } from '../../platform/http';
 
 /**
  * 免费 / 开源多模态视觉模型预设清单（均支持自带免费 Key 或本地运行，零中转服务器）
@@ -15,6 +16,7 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
       { id: 'glm-4.6v-flash', label: 'GLM-4.6V-Flash（免费推荐）' },
       { id: 'glm-4v-flash', label: 'GLM-4V-Flash（经典免费）' },
       { id: 'glm-4.1v-thinking-flash', label: 'GLM-4.1V-Thinking-Flash（免费推理）' },
+      { id: 'glm-4v-plus', label: 'GLM-4V-Plus（高精度）' },
     ],
     requiresKey: true,
     freeTierNote: '无需在官网找模型或单独开通！智谱所有模型共用同一把 API Key，下方模型已预填为官方免费视觉模型。',
@@ -184,27 +186,23 @@ export interface AnalyzePhotoOptions {
 export async function analyzeFoodPhotoWithVlm(
   opts: AnalyzePhotoOptions,
 ): Promise<{ raw: VisionAnalysisRaw; rawText: string }> {
-  const { config, imageDataUrl, userHint, signal } = opts;
-  const fetchFn = opts.fetchImpl ?? globalThis.fetch;
+  const { config, imageDataUrl, userHint, signal, fetchImpl } = opts;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
-  const baseUrl = (config.baseUrl || preset?.baseUrl || '').replace(/\/+$/, '');
+  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
   const model = (config.model || preset?.defaultModel || '').trim();
+  // 清理手机端复制粘贴时可能混入的空格或换行，避免请求头非法
+  const cleanKey = config.apiKey.replace(/\s+/g, '');
 
   if (!baseUrl || !model) {
     throw new Error('请先在设置页填写完整的接口地址与模型名称。');
   }
-  if (preset?.requiresKey !== false && !config.apiKey.trim()) {
+  if (preset?.requiresKey !== false && !cleanKey) {
     throw new Error('尚未配置 API Key，请前往「设置 → AI 拍照识图」填写免费 Key。');
   }
 
   const userPrompt = userHint?.trim()
     ? `请识别这张食物照片并拆解食材与克数。用户补充提示：「${userHint.trim()}」。请仅返回 JSON。`
     : '请识别这张食物照片中的菜品、烹饪油量等级，并拆解各主要食材的估算克数。请仅返回 JSON。';
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30_000);
-  const onAbort = () => controller.abort();
-  signal?.addEventListener('abort', onAbort);
 
   try {
     let rawText = '';
@@ -214,13 +212,16 @@ export async function analyzeFoodPhotoWithVlm(
       const mimeMatch = /^data:([^;]+);base64/.exec(imageDataUrl);
       const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
       const base64Data = comma !== -1 ? imageDataUrl.slice(comma + 1) : imageDataUrl;
-      const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+      const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
-      const resp = await fetchFn(endpoint, {
+      const res = await platformHttpJson({
+        url: endpoint,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
+        timeoutMs: 35_000,
+        signal,
+        fetchImpl,
+        body: {
           systemInstruction: { parts: [{ text: FOOD_VISION_SYSTEM_PROMPT }] },
           contents: [
             {
@@ -235,34 +236,36 @@ export async function analyzeFoodPhotoWithVlm(
             temperature: 0.2,
             responseMimeType: 'application/json',
           },
-        }),
+        },
       });
 
-      if (!resp.ok) {
-        const errBody = await resp.text().catch(() => '');
-        throw new Error(`视觉接口返回 HTTP ${resp.status}${errBody ? `：${errBody.slice(0, 120)}` : ''}`);
+      if (!res.ok) {
+        throw new Error(`视觉接口返回错误（${extractApiErrorMessage(res)}）`);
       }
-      const data = (await resp.json()) as {
+      const data = res.data as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
-      rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     } else {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      if (config.apiKey.trim()) {
-        headers.Authorization = `Bearer ${config.apiKey.trim()}`;
+      if (cleanKey) {
+        headers.Authorization = `Bearer ${cleanKey}`;
       }
       if (config.provider === 'openrouter') {
         headers['HTTP-Referer'] = 'https://wahaw.local';
         headers['X-Title'] = 'wahaw';
       }
 
-      const resp = await fetchFn(`${baseUrl}/chat/completions`, {
+      const res = await platformHttpJson({
+        url: `${baseUrl}/chat/completions`,
         method: 'POST',
         headers,
-        signal: controller.signal,
-        body: JSON.stringify({
+        timeoutMs: 35_000,
+        signal,
+        fetchImpl,
+        body: {
           model,
           temperature: 0.2,
           max_tokens: 1200,
@@ -276,17 +279,16 @@ export async function analyzeFoodPhotoWithVlm(
               ],
             },
           ],
-        }),
+        },
       });
 
-      if (!resp.ok) {
-        const errBody = await resp.text().catch(() => '');
-        throw new Error(`视觉接口返回 HTTP ${resp.status}${errBody ? `：${errBody.slice(0, 120)}` : ''}`);
+      if (!res.ok) {
+        throw new Error(`视觉接口返回错误（${extractApiErrorMessage(res)}）`);
       }
-      const data = (await resp.json()) as {
+      const data = res.data as {
         choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
       };
-      const content = data.choices?.[0]?.message?.content;
+      const content = data?.choices?.[0]?.message?.content;
       rawText = Array.isArray(content)
         ? content.map((c) => c.text ?? '').join('')
         : (content ?? '');
@@ -299,12 +301,9 @@ export async function analyzeFoodPhotoWithVlm(
     return { raw, rawText };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('识别超时（超过 30 秒），请检查网络或切换更轻快的视觉模型。');
+      throw new Error('识别超时（超过 35 秒），请检查网络或切换更轻快的视觉模型。');
     }
     throw err;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -315,47 +314,51 @@ export async function testAiProviderConnection(
   config: AiProviderConfig,
   fetchImpl?: typeof fetch,
 ): Promise<{ ok: boolean; latencyMs: number; message: string }> {
-  const fetchFn = fetchImpl ?? globalThis.fetch;
   const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
-  const baseUrl = (config.baseUrl || preset?.baseUrl || '').replace(/\/+$/, '');
+  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
   const model = (config.model || preset?.defaultModel || '').trim();
+  const cleanKey = config.apiKey.replace(/\s+/g, '');
+
   if (!baseUrl || !model) return { ok: false, latencyMs: 0, message: '接口地址或模型名不能为空' };
-  if (preset?.requiresKey !== false && !config.apiKey.trim()) {
+  if (preset?.requiresKey !== false && !cleanKey) {
     return { ok: false, latencyMs: 0, message: '请先填写 API Key' };
   }
 
   const started = performance.now();
   try {
     if (preset?.isGeminiNative) {
-      const resp = await fetchFn(
-        `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: '回复 ok' }] }],
-            generationConfig: { maxOutputTokens: 8 },
-          }),
+      const res = await platformHttpJson({
+        url: `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        timeoutMs: 15_000,
+        fetchImpl,
+        body: {
+          contents: [{ role: 'user', parts: [{ text: '回复 ok' }] }],
+          generationConfig: { maxOutputTokens: 8 },
         },
-      );
+      });
       const latencyMs = Math.round(performance.now() - started);
-      if (!resp.ok) return { ok: false, latencyMs, message: `连接失败（HTTP ${resp.status}）` };
+      if (!res.ok) return { ok: false, latencyMs, message: `连接失败（${extractApiErrorMessage(res)}）` };
       return { ok: true, latencyMs, message: `连接成功，延迟 ${latencyMs}ms` };
     }
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (config.apiKey.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-    const resp = await fetchFn(`${baseUrl}/chat/completions`, {
+    if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+    const res = await platformHttpJson({
+      url: `${baseUrl}/chat/completions`,
       method: 'POST',
       headers,
-      body: JSON.stringify({
+      timeoutMs: 15_000,
+      fetchImpl,
+      body: {
         model,
-        max_tokens: 8,
+        max_tokens: 16,
         messages: [{ role: 'user', content: '回复 ok' }],
-      }),
+      },
     });
     const latencyMs = Math.round(performance.now() - started);
-    if (!resp.ok) return { ok: false, latencyMs, message: `连接失败（HTTP ${resp.status}）` };
+    if (!res.ok) return { ok: false, latencyMs, message: `连接失败（${extractApiErrorMessage(res)}）` };
     return { ok: true, latencyMs, message: `连接成功，延迟 ${latencyMs}ms` };
   } catch (e) {
     return {
