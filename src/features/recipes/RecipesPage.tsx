@@ -334,7 +334,7 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
             )}
             <span className="truncate">
-              {aiLoading ? '定制中…' : chefModelInfo.isFree ? 'AI 厨神定制（免费）' : 'AI 厨神定制'}
+              {aiLoading ? '定制中…' : chefModelInfo.isFree ? '免费 AI 厨神' : 'AI 厨神定制'}
             </span>
           </Button>
           <Button
