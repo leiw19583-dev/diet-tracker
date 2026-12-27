@@ -1,0 +1,483 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Archive,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  Palette,
+  Shield,
+  Sparkles,
+  Trash2,
+  Upload,
+  Wifi,
+} from 'lucide-react';
+import type { GoalType, Sex, ThemeMode, UserProfile } from '../../domain/types';
+import { calcGoals, safeNum } from '../../domain/nutrition/calculator';
+import { todayStr } from '../../domain/nutrition/dateUtils';
+import { AI_PROVIDER_PRESETS, testAiProviderConnection } from '../../domain/vision/providers';
+import { buildZipBackup, parseJsonBackupText, parseZipBackupBytes } from '../../domain/backup/zipBackup';
+import {
+  clearAllData,
+  exportV2Payload,
+  restoreFromBackup,
+  saveProfile,
+  seedDemoData,
+} from '../../storage/db';
+import { exportBinaryFile } from '../../platform/adapter';
+import { useAppStore } from '../../store/useAppStore';
+import { EggMascot } from '../../components/mascot/EggMascot';
+import { Badge, Button, Card, SegmentedControl, cn } from '../../components/ui/Primitives';
+
+export function SettingsPage({ profile }: { profile: UserProfile }) {
+  const { theme, setTheme, aiConfig, setAiConfig, selectAiProvider, showToast } = useAppStore();
+
+  const [form, setForm] = useState<UserProfile>(profile);
+  const [showKey, setShowKey] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setForm(profile);
+  }, [profile]);
+
+  const goals = calcGoals(form);
+  const activePreset = AI_PROVIDER_PRESETS.find((p) => p.id === aiConfig.provider);
+
+  const handleSaveProfile = async () => {
+    await saveProfile(form);
+    showToast('个人档案与每日目标已更新', 'success');
+  };
+
+  const handleTestAi = async () => {
+    setTestingAi(true);
+    setTestResult(null);
+    try {
+      const res = await testAiProviderConnection(aiConfig);
+      setTestResult({ ok: res.ok, message: res.message });
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleExportZip = async () => {
+    const { payload, photos } = await exportV2Payload();
+    const bytes = buildZipBackup(payload, photos);
+    await exportBinaryFile(bytes, `wahaw-完整备份-${todayStr()}.wahaw.zip`, 'application/zip');
+    showToast(`已导出完整备份（含 ${photos.length} 张餐食照片）`, 'success');
+  };
+
+  const handleExportJson = async () => {
+    const { payload } = await exportV2Payload();
+    const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2));
+    await exportBinaryFile(bytes, `wahaw-备份-${todayStr()}.json`, 'application/json');
+    showToast('已导出轻量 JSON 备份', 'success');
+  };
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const isZip = file.name.toLowerCase().endsWith('.zip');
+      const res = isZip
+        ? parseZipBackupBytes(new Uint8Array(await file.arrayBuffer()))
+        : parseJsonBackupText(await file.text());
+
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return;
+      }
+
+      await restoreFromBackup(res.payload, res.photos, {
+        preserveExistingPhotosIfEmpty: res.sourceFormat !== 'v2-zip',
+      });
+
+      const tag =
+        res.sourceFormat === 'v1-json'
+          ? '旧版 wahaw v1.x 备份已无损迁移'
+          : res.sourceFormat === 'v2-zip'
+            ? `完整备份已恢复（含 ${res.photos.length} 张照片）`
+            : '备份已恢复';
+      showToast(
+        `${tag}：${res.payload.meals.length} 条饮食、${res.payload.weights.length} 条体重`,
+        'success',
+      );
+    } catch {
+      showToast('读取备份文件失败，请确认文件完整', 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">设置与数据中心</h1>
+          <p className="mt-1 text-xs text-muted">
+            外观主题、免费 AI 拍照引擎配置、完整备份与旧版迁移
+          </p>
+        </div>
+        <EggMascot mood="happy" size={44} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* 左列：AI 拍照识热量配置中心（核心卖点） */}
+        <div className="space-y-5 lg:col-span-7">
+          <Card className="space-y-4 border-amber-500/25">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4.5 w-4.5 text-egg-yolk" />
+                  <h2 className="text-base font-extrabold text-ink">AI 拍照识热量引擎（免费自带 Key）</h2>
+                </div>
+                <p className="mt-1 text-xs text-muted leading-relaxed">
+                  不填写 Key 也能 100% 离线记账；填一个免费视觉 API Key（或连本机 Ollama），即可开启「拍照拆解食材 + 本地营养库确定性校验」。Key 仅保存在你的设备本地。
+                </p>
+              </div>
+            </div>
+
+            {/* 6 大免费/开源视觉模型预设卡片 */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {AI_PROVIDER_PRESETS.map((preset) => {
+                const active = aiConfig.provider === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      selectAiProvider(preset.id);
+                      setTestResult(null);
+                    }}
+                    className={cn(
+                      'rounded-2xl border p-3 text-left transition cursor-pointer',
+                      active
+                        ? 'border-avocado bg-avocado-soft/55 shadow-xs'
+                        : 'border-border bg-surface-subtle/50 hover:bg-surface-subtle',
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-extrabold text-ink">{preset.name}</span>
+                      <Badge tone={active ? 'avocado' : 'neutral'} className="text-[10px]">
+                        {preset.badge}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-[11px] font-mono text-muted truncate">
+                      {preset.defaultModel || '自定义模型'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activePreset && (
+              <div className="rounded-2xl bg-surface-subtle/80 p-3 text-xs text-muted leading-relaxed flex flex-col gap-1.5">
+                <p>{activePreset.freeTierNote}</p>
+                {activePreset.keyGuideUrl && (
+                  <a
+                    href={activePreset.keyGuideUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-avocado hover:underline w-fit"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    前往 {activePreset.name} 获取免费 Key / 安装文档
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* 配置字段 */}
+            <div className="space-y-2.5">
+              {activePreset?.requiresKey !== false && (
+                <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+                  <span className="text-[11px] font-semibold text-muted">API Key（仅存于本机）</span>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type={showKey ? 'text' : 'password'}
+                      value={aiConfig.apiKey}
+                      onChange={(e) => setAiConfig({ apiKey: e.target.value })}
+                      placeholder="粘贴你申请的免费 API Key"
+                      className="flex-1 bg-transparent font-mono text-xs text-ink outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((v) => !v)}
+                      aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                      className="text-muted hover:text-ink cursor-pointer"
+                    >
+                      {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </label>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+                  <span className="text-[11px] font-semibold text-muted">视觉模型 ID</span>
+                  <input
+                    type="text"
+                    value={aiConfig.model}
+                    onChange={(e) => setAiConfig({ model: e.target.value })}
+                    placeholder="glm-4.6v-flash"
+                    className="mt-0.5 w-full bg-transparent font-mono text-xs font-semibold text-ink outline-none"
+                  />
+                </label>
+                <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+                  <span className="text-[11px] font-semibold text-muted">API Base URL</span>
+                  <input
+                    type="text"
+                    value={aiConfig.baseUrl}
+                    onChange={(e) => setAiConfig({ baseUrl: e.target.value })}
+                    placeholder="https://open.bigmodel.cn/api/paas/v4"
+                    className="mt-0.5 w-full bg-transparent font-mono text-xs text-ink outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Button variant="secondary" size="sm" onClick={handleTestAi} disabled={testingAi}>
+                {testingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
+                测试连通性
+              </Button>
+              {testResult && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 text-xs font-semibold',
+                    testResult.ok ? 'text-avocado' : 'text-danger',
+                  )}
+                >
+                  {testResult.ok && <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {testResult.message}
+                </span>
+              )}
+            </div>
+          </Card>
+
+          {/* 身体档案与热量目标 */}
+          <Card className="space-y-4">
+            <h2 className="text-base font-extrabold text-ink">身体档案与每日热量目标</h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-muted">性别</span>
+                <SegmentedControl<Sex>
+                  value={form.sex}
+                  onChange={(sex) => setForm((f) => ({ ...f, sex }))}
+                  options={[
+                    { value: 'female', label: '女生' },
+                    { value: 'male', label: '男生' },
+                  ]}
+                />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-muted">目标</span>
+                <SegmentedControl<GoalType>
+                  value={form.goalType}
+                  onChange={(goalType) => setForm((f) => ({ ...f, goalType }))}
+                  options={[
+                    { value: 'lose', label: '减脂' },
+                    { value: 'maintain', label: '维持' },
+                    { value: 'gain', label: '增肌' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+                <span className="text-[11px] text-muted">年龄</span>
+                <input
+                  type="number"
+                  value={form.age}
+                  onChange={(e) => setForm((f) => ({ ...f, age: safeNum(e.target.value, 26) }))}
+                  className="num-display w-full bg-transparent text-base font-bold text-ink outline-none"
+                />
+              </label>
+              <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+                <span className="text-[11px] text-muted">身高(cm)</span>
+                <input
+                  type="number"
+                  value={form.height}
+                  onChange={(e) => setForm((f) => ({ ...f, height: safeNum(e.target.value, 165) }))}
+                  className="num-display w-full bg-transparent text-base font-bold text-ink outline-none"
+                />
+              </label>
+              <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+                <span className="text-[11px] text-muted">目标体重(kg)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={form.targetWeight}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, targetWeight: safeNum(e.target.value, 55) }))
+                  }
+                  className="num-display w-full bg-transparent text-base font-bold text-ink outline-none"
+                />
+              </label>
+              <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+                <span className="text-[11px] text-muted">饮水目标(ml)</span>
+                <input
+                  type="number"
+                  step="100"
+                  value={form.waterGoalMl}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, waterGoalMl: safeNum(e.target.value, 2000) }))
+                  }
+                  className="num-display w-full bg-transparent text-base font-bold text-ink outline-none"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3">
+              <div>
+                <div className="text-xs font-bold text-ink">自定义热量预算（填 0 则自动公式计算）</div>
+                <div className="text-[11px] text-muted">
+                  当前生效：{goals.calorieGoal} 大卡 · BMR {goals.bmr} · TDEE 约 {goals.tdeeEstimate}
+                </div>
+              </div>
+              <input
+                type="number"
+                min={0}
+                max={8000}
+                value={form.calorieGoal}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, calorieGoal: safeNum(e.target.value, 0) }))
+                }
+                className="num-display w-24 bg-transparent text-right text-lg font-extrabold text-avocado outline-none"
+              />
+            </label>
+
+            <Button size="lg" onClick={handleSaveProfile}>
+              保存身体档案
+            </Button>
+          </Card>
+        </div>
+
+        {/* 右列：主题、备份迁移、隐私说明 */}
+        <div className="space-y-5 lg:col-span-5">
+          <Card className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4.5 w-4.5 text-avocado" />
+              <h2 className="text-base font-extrabold text-ink">外观主题</h2>
+            </div>
+            <SegmentedControl<ThemeMode>
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: 'system', label: '跟随系统' },
+                { value: 'light', label: '奶油浅色' },
+                { value: 'dark', label: '深曜石暗色' },
+              ]}
+            />
+          </Card>
+
+          {/* 完整备份与旧版 wahaw v1.1.0 无损迁移 */}
+          <Card className="space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Archive className="h-4.5 w-4.5 text-avocado" />
+              <h2 className="text-base font-extrabold text-ink">数据备份与旧版迁移</h2>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              新版本支持导出 <b className="text-ink">.wahaw.zip 完整备份（含所有餐食照片）</b>；导入时自动识别 v2 压缩包、v2 JSON 以及<b className="text-ink">旧版 wahaw v1.x 的 JSON 备份</b>。
+            </p>
+
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".zip,.json,application/json,application/zip"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void handleImportFile(f);
+              }}
+            />
+
+            <div className="space-y-2">
+              <Button size="lg" onClick={handleExportZip}>
+                <Download className="h-4 w-4" />
+                导出完整备份（.wahaw.zip · 含照片）
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={handleExportJson}>
+                  仅导出 JSON
+                </Button>
+                <Button variant="secondary" onClick={() => importInputRef.current?.click()}>
+                  <Upload className="h-4 w-4" />
+                  导入 / 迁移旧版
+                </Button>
+              </div>
+            </div>
+
+            <div className="border-t border-border/70 pt-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await seedDemoData();
+                  showToast('已载入演示体验数据', 'success');
+                }}
+                className="text-xs font-semibold text-avocado hover:underline cursor-pointer"
+              >
+                载入演示体验数据
+              </button>
+
+              {!confirmClear ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-danger hover:underline cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  清空所有数据
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="text-xs text-muted hover:text-ink cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await clearAllData();
+                      setConfirmClear(false);
+                      showToast('已清空本机全部记录');
+                    }}
+                    className="rounded-full bg-danger px-3 py-1 text-xs font-bold text-white cursor-pointer"
+                  >
+                    确认清空
+                  </button>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="space-y-2.5 text-xs text-muted leading-relaxed">
+            <div className="flex items-center gap-2 text-ink">
+              <Shield className="h-4 w-4 text-avocado" />
+              <h2 className="text-sm font-extrabold">隐私承诺与数据来源</h2>
+            </div>
+            <p>
+              <b className="text-ink">Local-First 本地优先：</b>
+              所有饮食、体重与照片均存储在你的本机 IndexedDB 数据库，不设云端账号、不含统计追踪代码。
+            </p>
+            <p>
+              <b className="text-ink">联网边界：</b>
+              仅在主动触发「AI 拍照识热量」时将压缩图直发至你自选的模型接口，或在搜索/扫码时查询 Open Food Facts（ODbL 开放数据库）。
+            </p>
+            <p>
+              <b className="text-ink">营养估算声明：</b>
+              拍照估热量与食物交换份（T/CNSS 020-2023）结果均为近似参考，连锁店官方条目保留采集来源与日期，实际热量受烹调油量影响，建议结合微调滑块使用。
+            </p>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

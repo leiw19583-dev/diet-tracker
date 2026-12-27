@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BUILTIN_FOODS } from '../data/builtinFoods';
+import { CHAIN_FOODS } from '../data/chainFoods';
+import {
+  analyzeFoodPhotoWithVlm,
+  extractJsonObject,
+  parseVisionJson,
+} from '../vision/providers';
+import {
+  applyOilLevelAdjustment,
+  groundVisionAnalysis,
+} from '../vision/grounding';
+import {
+  isRelevantOffResult,
+  lookupBarcodeOpenFoodFacts,
+} from '../lookup/barcodeAndOff';
+
+const ALL_FOODS = [...BUILTIN_FOODS, ...CHAIN_FOODS];
+
+describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () => {
+  it('能够兼容 Markdown 代码块包裹的 JSON 并通过 Zod 校验', () => {
+    const fenced = '```json\n' + JSON.stringify({
+      dishName: '番茄炒蛋盖饭',
+      cookingMethod: '炒',
+      oilLevel: 'medium',
+      ingredients: [
+        { name: '白米饭', estimatedGrams: 200, fallbackKcalPer100g: 999 },
+        { name: '西红柿', estimatedGrams: 150, fallbackKcalPer100g: 500 },
+        { name: '水煮蛋', estimatedGrams: 100, fallbackKcalPer100g: 500 },
+      ],
+    }) + '\n```';
+
+    const extracted = extractJsonObject(fenced);
+    expect(extracted).toBeTruthy();
+    const parsed = parseVisionJson(fenced);
+    expect(parsed.dishName).toBe('番茄炒蛋盖饭');
+
+    // Grounding 应忽略模型离谱的 fallbackKcalPer100g (999/500)，强制改用本地食物库精准值！
+    const grounded = groundVisionAnalysis(parsed, ALL_FOODS);
+    const rice = grounded.ingredients.find((i) => i.name === '白米饭')!;
+    expect(rice.source).toBe('verified-local');
+    expect(rice.kcalPer100g).toBe(116);
+    expect(rice.kcal).toBe(232);
+
+    // 炒菜漏算油时应自动补足隐形烹调油
+    const addedOil = grounded.ingredients.find((i) => i.isAddedOil);
+    expect(addedOil).toBeDefined();
+    expect(grounded.minKcal).toBeLessThan(grounded.totals.kcal);
+    expect(grounded.maxKcal).toBeGreaterThan(grounded.totals.kcal);
+  });
+
+  it('切换油量档位（少油 / 常规 / 重油）实时调整热量', () => {
+    const raw = parseVisionJson(
+      JSON.stringify({
+        dishName: '爆炒牛肉',
+        cookingMethod: '爆炒',
+        oilLevel: 'medium',
+        ingredients: [
+          { name: '牛肉', estimatedGrams: 120 },
+          { name: '青椒', estimatedGrams: 80 },
+        ],
+      }),
+    );
+    const medium = groundVisionAnalysis(raw, ALL_FOODS);
+    const low = applyOilLevelAdjustment(medium, 'low');
+    const high = applyOilLevelAdjustment(medium, 'high');
+
+    expect(low.totals.kcal).toBeLessThan(medium.totals.kcal);
+    expect(high.totals.kcal).toBeGreaterThan(medium.totals.kcal);
+  });
+
+  it('OpenAI 兼容协议适配器能正确拼装多模态图片请求并解析返回', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                dishName: '香煎鸡胸肉沙拉',
+                cookingMethod: '煎',
+                oilLevel: 'low',
+                ingredients: [
+                  { name: '鸡胸肉', estimatedGrams: 150 },
+                  { name: '生菜', estimatedGrams: 100 },
+                ],
+                advice: '高蛋白低脂，非常推荐。',
+              }),
+            },
+          },
+        ],
+      }),
+    });
+
+    const { raw } = await analyzeFoodPhotoWithVlm({
+      config: {
+        provider: 'zhipu',
+        apiKey: 'test-key-123',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        model: 'glm-4.6v-flash',
+      },
+      imageDataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      userHint: '少油',
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(raw.dishName).toBe('香煎鸡胸肉沙拉');
+    expect(raw.ingredients).toHaveLength(2);
+  });
+});
+
+describe('条码直查与 Open Food Facts 相关性过滤', () => {
+  it('过滤不相关搜索词结果', () => {
+    expect(isRelevantOffResult('沙县卤鸡腿饭套餐', '沙县鸡腿饭')).toBe(true);
+    expect(isRelevantOffResult('法式火腿三明治', '沙县鸡腿饭')).toBe(false);
+  });
+
+  it('条码直查成功解析 Open Food Facts v2 返回', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: 1,
+        product: {
+          code: '6901285991219',
+          product_name_zh: '纯牛奶',
+          brands: 'zh:伊利',
+          serving_quantity: 250,
+          nutriments: {
+            'energy-kcal_100g': 64,
+            proteins_100g: 3.2,
+            carbohydrates_100g: 4.8,
+            fat_100g: 3.6,
+          },
+        },
+      }),
+    });
+
+    const res = await lookupBarcodeOpenFoodFacts(
+      '6901285991219',
+      mockFetch as unknown as typeof fetch,
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.food.name).toBe('伊利 纯牛奶');
+      expect(res.food.kcal).toBe(64);
+      expect(res.food.unit.grams).toBe(250);
+    }
+  });
+});

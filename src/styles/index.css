@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-subtle);
+  --color-ink: var(--text-ink);
+  --color-muted: var(--text-muted);
+  --color-border: var(--border-line);
+
+  --color-avocado: var(--brand-avocado);
+  --color-avocado-soft: var(--brand-avocado-soft);
+  --color-egg-yolk: var(--brand-yolk);
+  --color-egg-yolk-soft: var(--brand-yolk-soft);
+
+  --color-macro-p: var(--macro-protein);
+  --color-macro-c: var(--macro-carb);
+  --color-macro-f: var(--macro-fat);
+  --color-danger: var(--semantic-danger);
+  --color-danger-soft: var(--semantic-danger-soft);
+
+  --font-sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-display: "DIN Alternate", "Bahnschrift", "SF Pro Rounded", ui-rounded, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #faf8f4;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2efe8;
+  --text-ink: #1b241f;
+  --text-muted: #6c7770;
+  --border-line: #eae5dc;
+
+  --brand-avocado: #2f855a;
+  --brand-avocado-soft: #e6f4ec;
+  --brand-yolk: #f59e0b;
+  --brand-yolk-soft: #fef3c7;
+
+  --macro-protein: #10b981;
+  --macro-carb: #f59e0b;
+  --macro-fat: #f43f5e;
+  --semantic-danger: #dc2626;
+  --semantic-danger-soft: #fee2e2;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #111513;
+  --bg-surface: #191f1c;
+  --bg-subtle: #222a25;
+  --text-ink: #f1f5f2;
+  --text-muted: #8f9e95;
+  --border-line: #2a332e;
+
+  --brand-avocado: #4ade80;
+  --brand-avocado-soft: rgba(74, 222, 128, 0.14);
+  --brand-yolk: #fbbf24;
+  --brand-yolk-soft: rgba(251, 191, 36, 0.16);
+
+  --macro-protein: #34d399;
+  --macro-carb: #fbbf24;
+  --macro-fat: #fb7185;
+  --semantic-danger: #f87171;
+  --semantic-danger-soft: rgba(248, 113, 113, 0.16);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-ink);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+.num-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 细微柔和卡片阴影 */
+.soft-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  box-shadow: 0 2px 10px -4px rgba(27, 36, 31, 0.05), 0 12px 28px -18px rgba(27, 36, 31, 0.09);
+}
+
+.dark .soft-card {
+  box-shadow: 0 4px 20px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* 拍照 AI 扫描流光动画 */
+@keyframes scanBeam {
+  0% {
+    transform: translateY(-10%);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(105%);
+    opacity: 0.35;
+  }
+}
+
+.animate-scan-beam {
+  animation: scanBeam 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* 自定义滑块样式 */
+input[type="range"].wahaw-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  outline: none;
+}
+
+input[type="range"].wahaw-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--brand-avocado);
+  border: 3px solid var(--bg-surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

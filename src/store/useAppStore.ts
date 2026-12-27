@@ -1,0 +1,112 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { AiProviderConfig, AiProviderId, MealKey, ThemeMode } from '../domain/types';
+import { AI_PROVIDER_PRESETS } from '../domain/vision/providers';
+import { todayStr } from '../domain/nutrition/dateUtils';
+
+export type NavTab = 'today' | 'trends' | 'foods' | 'settings';
+
+export interface ToastItem {
+  id: number;
+  message: string;
+  tone?: 'default' | 'success' | 'error';
+}
+
+interface AppUIState {
+  tab: NavTab;
+  selectedDate: string;
+  theme: ThemeMode;
+  weightRangeDays: 7 | 30 | 90;
+  aiConfig: AiProviderConfig;
+  snapOpen: boolean;
+  snapDefaultMeal: MealKey;
+  snapInitialMode: 'camera' | 'barcode' | 'search';
+  toast: ToastItem | null;
+
+  setTab: (tab: NavTab) => void;
+  setSelectedDate: (date: string) => void;
+  setTheme: (theme: ThemeMode) => void;
+  setWeightRangeDays: (days: 7 | 30 | 90) => void;
+  setAiConfig: (patch: Partial<AiProviderConfig>) => void;
+  selectAiProvider: (provider: AiProviderId) => void;
+  openSnap: (meal?: MealKey, mode?: 'camera' | 'barcode' | 'search') => void;
+  closeSnap: () => void;
+  showToast: (message: string, tone?: ToastItem['tone']) => void;
+  clearToast: () => void;
+}
+
+const DEFAULT_PRESET = AI_PROVIDER_PRESETS[0];
+
+export function defaultMealByHour(hour = new Date().getHours()): MealKey {
+  if (hour < 10) return 'breakfast';
+  if (hour < 15) return 'lunch';
+  if (hour < 21) return 'dinner';
+  return 'snack';
+}
+
+let toastSeq = 0;
+
+export const useAppStore = create<AppUIState>()(
+  persist(
+    (set) => ({
+      tab: 'today',
+      selectedDate: todayStr(),
+      theme: 'system',
+      weightRangeDays: 30,
+      aiConfig: {
+        provider: DEFAULT_PRESET.id,
+        apiKey: '',
+        baseUrl: DEFAULT_PRESET.baseUrl,
+        model: DEFAULT_PRESET.defaultModel,
+      },
+      snapOpen: false,
+      snapDefaultMeal: defaultMealByHour(),
+      snapInitialMode: 'camera',
+      toast: null,
+
+      setTab: (tab) => set({ tab }),
+      setSelectedDate: (selectedDate) => set({ selectedDate }),
+      setTheme: (theme) => set({ theme }),
+      setWeightRangeDays: (weightRangeDays) => set({ weightRangeDays }),
+      setAiConfig: (patch) =>
+        set((state) => ({
+          aiConfig: { ...state.aiConfig, ...patch },
+        })),
+      selectAiProvider: (providerId) =>
+        set((state) => {
+          const preset = AI_PROVIDER_PRESETS.find((p) => p.id === providerId) ?? DEFAULT_PRESET;
+          return {
+            aiConfig: {
+              ...state.aiConfig,
+              provider: preset.id,
+              baseUrl: preset.baseUrl,
+              model: preset.defaultModel,
+            },
+          };
+        }),
+      openSnap: (meal, mode = 'camera') =>
+        set({
+          snapOpen: true,
+          snapDefaultMeal: meal ?? defaultMealByHour(),
+          snapInitialMode: mode,
+        }),
+      closeSnap: () => set({ snapOpen: false }),
+      showToast: (message, tone = 'default') => {
+        const id = ++toastSeq;
+        set({ toast: { id, message, tone } });
+        setTimeout(() => {
+          set((s) => (s.toast?.id === id ? { toast: null } : s));
+        }, 2600);
+      },
+      clearToast: () => set({ toast: null }),
+    }),
+    {
+      name: 'wahaw-client-prefs-v2',
+      partialize: (state) => ({
+        theme: state.theme,
+        weightRangeDays: state.weightRangeDays,
+        aiConfig: state.aiConfig,
+      }),
+    },
+  ),
+);

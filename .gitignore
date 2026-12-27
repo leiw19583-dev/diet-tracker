@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vite/
+coverage/
+*.local
+*.jks
+*.keystore
+keystore.txt
+.env
+.env.*
+android/app/build/
+android/.gradle/
+android/local.properties
+playwright-report/
+test-results/
