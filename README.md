@@ -4,9 +4,9 @@
 
 # wahaw
 
-**免费、离线优先、自带防幻觉 AI 拍照估热量与原创动漫伴侣养成的跨端减脂客户端**
+**免费、离线优先、默认紫韵手绘手账风、自带防幻觉 AI 拍照估热量与女生专属科学护航的跨端减脂客户端**
 
-AI 视觉拆解 × 本地营养库确定性核验 · 免费 AI 厨神按冰箱定制减脂餐 · 1:1 跟手左侧伴侣抽屉 · 紫韵手绘手账风
+默认紫韵手绘主题 · AI 视觉拆解 × 本地营养库确定性核验 · 生理期智能护航 + 四维身材围度 · 小红书 3:4 打卡海报 · 免费 AI 厨神 · 1:1 跟手伴侣抽屉
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-7C5CBF.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/leiw19583-dev/wahaw?label=Release&color=D47198)](https://github.com/leiw19583-dev/wahaw/releases/latest)
@@ -102,18 +102,15 @@ flowchart LR
 - **📏 四维身材围度追踪**：记录腰围、臀围、大腿围、手臂围变化量与 **腰臀比（WHR）** 曲线，打破“单一体重秤焦虑”。
 - **✨ 小红书手账风 3:4 高清打卡海报**：纯前端离线 Canvas 渲染 `1080×1440` 竖版高清图，提供 **紫韵手账 / 奶油胶片 / 极简杂志** 三套风格，汇集热量环、营养素、伴侣立绘与真实餐食拍立得照片，默认一键隐藏具体体重与经期隐私标签，支持直接保存或系统分享。
 
-### 3. 原生级 Android 15 手势与安全区打磨
-- **Android 15 Edge-to-Edge 精准安全区**：在 [MainActivity.java](android/app/src/main/java/com/wahaw/client/MainActivity.java) 通过原生 `WindowInsetsCompat` 注入状态栏/挖孔/手势条内边距，并随三大主题自动同步系统状态栏与导航栏颜色。
-- **原生返回键逐层拦截**：通过 `OnBackPressedCallback` 与前端统一返回栈协同，边缘侧滑返回时按 **弹窗 → 左侧伴侣抽屉 → 返回今日主屏** 逐层收起，彻底杜绝意外退回桌面。
-- **防误触交互细节**：仅今日主屏支持中段右滑 1:1 跟手拉出左侧 84% 伴侣抽屉（避开系统左右 28px 边缘返回热区）；体重趋势图采用 `touch-pan-y` 方向判别，彻底消除纵向滑动卡顿。
-
-### 4. 三大精致主题 + 广泛 WebView 兼容
-- 完整支持 **紫韵手绘（淡紫手账钢笔描边风）**、**奶油浅色**、**深曜石暗色** 与 **跟随系统**。
+### 4. 默认「紫韵手绘」主题 + 原生级 Android 15 防遮挡与手势打磨
+- **默认采用「紫韵手绘（淡紫手账钢笔描边风）」**作为开屏与全局主色，并保留 **奶油浅色**、**深曜石暗色** 与 **跟随系统** 随时切换。
+- **Android 15 Edge-to-Edge 安全区 + 软键盘自动上翻防遮挡**：在 [MainActivity.java](android/app/src/main/java/com/wahaw/client/MainActivity.java) 通过 `WindowInsetsCompat` 同时处理状态栏/挖孔/手势条与软键盘 `Type.ime()`，弹出输入法时自动收缩 WebView、隐藏底部导航并平滑将输入框滚至可视区中央；数字输入支持自由清空与改写第一位数字。
+- **原生返回键逐层拦截 & 防误触**：通过 `OnBackPressedCallback` 与前端统一返回栈协同，边缘侧滑返回按 **弹窗 → 左侧伴侣抽屉 → 返回今日主屏** 逐层收起；仅今日主屏支持中段右滑 1:1 跟手拉出左侧 84% 伴侣抽屉；体重趋势图采用 `touch-pan-y` 方向判别，纵向滑动零卡顿。
 - 样式基于 Tailwind CSS 3.4 + RGB 通道 CSS 变量编译，零 `oklch()` / `@layer` / `color-mix()` 依赖，实测通吃 **Android 12（WebView 91）至 Android 15（WebView 157）**。
 
-### 5. 科学减脂算法与 Local-First 备份
-- **EWMA 指数移动平均趋势线** + **MacroFactor 同源能量守恒动态 TDEE 反推**。
-- 基于 **Dexie.js v4** 本地存储，支持 `.wahaw.zip`（含高清餐食原图与缩略图）完整导出导入，100% 无损兼容旧版 `wahaw v1.x` JSON 备份。
+### 5. 科学减脂算法与 Local-First 整包备份
+- **EWMA 指数移动平均趋势线**（叠加经期水肿参考带）+ **MacroFactor 同源能量守恒动态 TDEE 反推** + **四维身材围度与腰臀比 WHR**。
+- 基于 **Dexie.js v4** 本地存储，支持 `.wahaw.zip`（含高清餐食原图、生理期护航记录与身材围度）完整导出导入，100% 无损兼容旧版 `wahaw v1.x` JSON 备份。
 
 ---
 
@@ -124,7 +121,7 @@ flowchart LR
 如需开启 **AI 拍照估热量 + 免费 AI 厨神定制**，推荐 **智谱开放平台**（国内直连，拍照用 `GLM-4.6V-Flash`、做减脂餐用 `GLM-4-Flash`，官方免费模型 **0 扣费、不用充值**），按下面 4 步操作即可：
 
 1. **注册并完成个人实名认证（免费、必做）**
-   - 打开 [智谱开放平台 bigmodel.cn](https://bigmodel.cn/) 注册登录 → 点击右上角菜单进入「个人中心 → 实名认证」完成个人实名认证。
+   - 打开 [智谱开放平台 bigmodel.cn](https://bigmodel.cn/) 注册登录 → 点击页面右上角 **三条横线「≡」菜单** → **把菜单往下滑动** 找到 **「个人中心 → 实名认证」** 完成个人实名认证（0 元免费，无需充值）。
    - *说明：未完成实名认证时，平台会禁用所有 API Key 调用。*
 2. **新建一把专属 API Key**
    - 直接打开 [智谱「标准 API key」管理页](https://bigmodel.cn/usercenter/proj-mgmt/apikeys)（不需要去模型广场找模型，全平台所有模型共用同一把 Key）。
@@ -134,19 +131,20 @@ flowchart LR
    - 请把列表表格**向左滑动**，找到最右侧的 **`复制`** 按钮（或直接复制创建成功弹窗里的完整密钥），并顺手保存到备忘录留底。
    - **自查技巧**：正确的智谱 API Key 中间**一定带有一个英文小数点 `.`**（形如 `32位字符.16位密钥`）；如果误粘了不含小数点的 `API Key ID`，App 内也会自动红字提醒你。
 4. **粘贴回 App 一键探测开拍**
-   - 打开 `wahaw` → 底部「我的」→ 粘贴刚刚复制的完整 API Key → 点击 **「一键自动探测免费模型」**，提示绿色连接成功即可开拍与免费定制减脂餐！
+   - 打开 `wahaw` → 底部「我的」→ 点击 **「📖 零基础保姆级图文教程」** 可随时查看带红框标注的 4 步示意图与常见问题解答；
+   - 粘贴刚刚复制的完整 API Key → 点击 **「一键自动探测免费模型」**，提示绿色连接成功即可同时解锁 **拍照识热量** 与 **免费 AI 厨神**（两者进入时都会先自动检测模型可用性并展示模型名，不可用时自动引导跳回本页）。
    - 随时可点设置页中的 **[智谱财务总览](https://bigmodel.cn/finance-center/finance/overview)** 核对余额与账单，确认免费模型 0 扣费。
 
-*(同样支持硅基流动 SiliconFlow、Google Gemini、OpenRouter 以及 **100% 离线零出网的本机 Ollama**。)*
+*(应用内精选 **智谱开放平台** 与 **硅基流动 SiliconFlow** 两家国内直连免费平台，清爽零杂乱，开箱即用。)*
 
 ---
 
 ## 技术架构
 
 - **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4 · Motion (`motion/react`) · Lucide Icons
-- **数据与算法**：Dexie.js v4 (IndexedDB) · Zustand v5 · Zod · MiniSearch · fflate · `@zxing/browser`
-- **原生客户端**：Capacitor 7（Android 原生 `CapacitorHttp` / 相机 / 文件系统 / 触觉反馈 / 分享 / Edge-to-Edge 与返回键拦截）
-- **工程与发版**：Vitest (29 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试与云端 APK 发版
+- **数据与算法**：Dexie.js v4 (IndexedDB) · Zustand v5 · Zod · MiniSearch · fflate · `@zxing/browser` · Canvas 2D 离线海报渲染
+- **原生客户端**：Capacitor 7（Android 原生 `CapacitorHttp` / 相机 / 文件系统 / 触觉反馈 / 分享 / Android 15 IME 软键盘自动缩放与返回键拦截）
+- **工程与发版**：Vitest (37 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试与云端 APK 发版
 
 ```text
 src/
@@ -154,13 +152,15 @@ src/
 │   ├── companion/     # 双角色 / 双模式成长引擎、软惩罚与运动赎罪状态机
 │   ├── data/          # 289 基础食材 + 9 大连锁 208 条菜品库
 │   ├── lookup/        # 条码直查与 Open Food Facts 相关性过滤
-│   ├── nutrition/     # BMR/TDEE、营养汇总与离线菜名推算规则
-│   ├── recipes/       # 懒人减脂餐营养核算、免费 AI 厨神与剪贴板解析器
+│   ├── nutrition/     # BMR/TDEE、数字草稿规范化、营养汇总与离线菜名推算
+│   ├── poster/        # 小红书 3:4 竖版手账打卡海报 Canvas 离线高清渲染引擎
+│   ├── recipes/       # 懒人减脂餐核算、免费 AI 厨神前置审核与剪贴板解析器
 │   ├── science/       # EWMA 体重平滑曲线 + 动态 TDEE 反推算法
-│   └── vision/        # 多模态路由容灾、深度思考控制与本地营养库 Grounding
-├── features/          # 今日看板 / 懒人减脂餐 / 科学趋势 / 伴侣抽屉 / 拍照工作台 / 设置
-├── platform/          # Android 原生 HTTP、相机、触觉反馈与全局返回栈
-└── storage/           # Dexie v4 本地数据库、.wahaw.zip 备份与 v1.x 迁移
+│   ├── vision/        # 双平台免费 VLM 路由容灾、前置可用性检测与 Grounding 核验
+│   └── wellness/      # 女生生理期智能护航状态机 + 四维身材围度与腰臀比 WHR
+├── features/          # 今日看板 / 懒人减脂餐 / 科学趋势 / 伴侣抽屉 / 拍照 / 海报 / 围度与周期 / 设置与小白教程
+├── platform/          # Android 原生 HTTP、相机、触觉反馈、文件分享与全局返回栈
+└── storage/           # Dexie v4 本地数据库、.wahaw.zip 整包备份与 v1.x 无损迁移
 ```
 
 ---
@@ -184,7 +184,7 @@ npm run build
 
 ### Android APK 打包
 
-- **云端自动构建（推荐）**：推送代码并打 Tag（如 `git tag v2.0.1 && git push origin v2.0.1`），[release-android.yml](.github/workflows/release-android.yml) 会自动在云端完成测试、同步与 APK 构建并发布到 GitHub Releases。
+- **云端自动构建（推荐）**：推送代码并打 Tag（如 `git tag v2.1.0 && git push origin v2.1.0`），[release-android.yml](.github/workflows/release-android.yml) 会自动在云端完成测试、同步与 APK 构建并发布到 GitHub Releases。
 - **本机直打**（需 JDK 21 与 Android SDK 35）：
   ```bash
   npm run build && npx cap sync android
@@ -195,7 +195,13 @@ npm run build
 
 ## 版本演进
 
-- **`v2.0.1`**（当前最新）：升级智谱 API Key 保姆级 4 步创建与手机端表格左滑防错复制指引，新增误填 `API Key ID` 智能拦截提示，并全面升级 GitHub 主页紫韵手绘真机实拍画廊。
+- **`v2.1.0`**（当前最新）：
+  - **默认「紫韵手绘」淡紫手账主题**（Web / Android 开屏、状态栏与手账海报全端统一）；
+  - AI 供应商精简为 **智谱开放平台 + 硅基流动 SiliconFlow** 两家国内直连免费平台，新增应用内 **「零基础保姆级 API Key 图文教程」** 独立弹窗（含手机端实名菜单、新建按钮与左滑避坑红框示意 + FAQ）；
+  - **减脂餐 AI 厨神** 接入前置 API Key / 模型可用性审核，无可用 Key 自动跳转配置页；
+  - 重磅新增三大女生专属进阶模块：**🌸 生理期智能护航（联动趋势图经期水肿带）**、**📏 四维身材围度追踪与腰臀比 WHR**、**✨ 小红书 3:4 手账风高清打卡海报（3 套模板 + 隐私体重一键隐藏）**。
+- **`v2.0.2`**：彻底修复身体数据输入框无法删改第一位数字的问题；新增 Android 15 原生 IME 软键盘自动上翻防遮挡机制；新增拍照识热量前置 AI 模型可用性检测、当前模型展示与无可用模型自动跳 API Key 配置页。
+- **`v2.0.1`**：升级智谱 API Key 保姆级 4 步创建与手机端表格左滑防错复制指引，新增误填 `API Key ID` 智能拦截提示，并全面升级 GitHub 主页紫韵手绘真机实拍画廊。
 - **`v2.0.0`**：全新 React 19 + Capacitor 7 跨端架构；AI 拍照深度思考估热量与本地营养库防幻觉核验；免费 `GLM-4-Flash` 懒人减脂餐定制台；左侧 1:1 跟手 84% 原创动漫伴侣抽屉（蛋宝 & 阿柴）；紫韵手绘 / 奶油浅色 / 深曜石三大主题；EWMA + 动态 TDEE；Android 15 原生安全区与返回键拦截。
 - **`v1.1.0`**（[历史归档标签](https://github.com/leiw19583-dev/wahaw/tree/v1.1.0)）：首代轻量单文件离线记账版，内置连锁菜品库与食物交换份估算（v2.0 100% 兼容其 JSON 备份无损迁移）。
 
