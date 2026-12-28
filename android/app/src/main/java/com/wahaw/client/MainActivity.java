@@ -16,12 +16,16 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private boolean lastImeVisible = false;
+    private int lastImeBottom = -1;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         // Android 15 (API 35) 强制全面屏 Edge-to-Edge：
-        // 通过 WindowInsets 监听为根视图精确加上状态栏、挖孔与底部手势条安全区，彻底防止页面滚动穿透状态栏
+        // 通过 WindowInsets 监听同时处理状态栏/挖孔/手势条与软键盘 IME，
+        // 软键盘弹出时自动收缩 WebView 可视高度并通知前端将输入框滚动至上方可见区
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
             contentView.setBackgroundColor(Color.parseColor("#FAF8F4"));
@@ -29,7 +33,12 @@ public class MainActivity extends BridgeActivity {
                 Insets bars = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeVisible =
+                        windowInsets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > bars.bottom;
+                int bottom = Math.max(bars.bottom, ime.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, bottom);
+                notifyWebImeState(imeVisible, imeVisible ? ime.bottom : 0);
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(contentView);
@@ -95,5 +104,25 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    private void notifyWebImeState(boolean visible, int imeBottomPx) {
+        if (visible == lastImeVisible && imeBottomPx == lastImeBottom) {
+            return;
+        }
+        lastImeVisible = visible;
+        lastImeBottom = imeBottomPx;
+        WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+        if (webView == null) {
+            return;
+        }
+        final String js = "window.__wahawSetIme && window.__wahawSetIme("
+                + (visible ? "true" : "false") + "," + imeBottomPx + ")";
+        webView.post(() -> {
+            try {
+                webView.evaluateJavascript(js, null);
+            } catch (Exception ignored) {
+            }
+        });
     }
 }

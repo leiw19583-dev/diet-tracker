@@ -4,8 +4,11 @@ import { CHAIN_FOODS } from '../data/chainFoods';
 import {
   analyzeFoodPhotoWithVlm,
   autoDetectFreeVisionModel,
+  checkVisionModelAvailability,
+  clearVisionModelAvailabilityCache,
   detectKeyProviderMismatch,
   extractJsonObject,
+  inspectVisionModelConfig,
   parseVisionJson,
 } from '../vision/providers';
 import {
@@ -209,6 +212,50 @@ describe('AI 视觉结果解析与确定性营养库校验（Grounding）', () =
     expect(res.usedModel).toBe('glm-4.1v-thinking-flash');
     expect(res.raw.dishName).toBe('青椒肥肠盖饭');
     expect(statusLog.some((s) => s.includes('glm-4.1v-thinking-flash'))).toBe(true);
+  });
+
+  it('拍照前模型可用性检测能准确识别未配 Key、错误 Key ID 以及真实连通与缓存命中', async () => {
+    clearVisionModelAvailabilityCache();
+
+    const emptyCheck = await checkVisionModelAvailability({
+      provider: 'zhipu',
+      apiKey: '',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      model: 'glm-4.6v-flash',
+    });
+    expect(emptyCheck.status).toBe('unavailable');
+    expect(emptyCheck.summary.displayName).toBe('智谱开放平台 · glm-4.6v-flash');
+    expect(emptyCheck.reason).toContain('API Key');
+
+    const badIdSummary = inspectVisionModelConfig({
+      provider: 'zhipu',
+      apiKey: 'b2af2508faac40218093c9d8c9d5adc1',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      model: 'glm-4.6v-flash',
+    });
+    expect(badIdSummary.configValid).toBe(false);
+    expect(badIdSummary.reason).toContain('API Key ID');
+
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const validConfig = {
+      provider: 'zhipu' as const,
+      apiKey: 'validid.secret999',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      model: 'glm-4.6v-flash',
+    };
+    const first = await checkVisionModelAvailability(validConfig, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(first.status).toBe('available');
+    expect(first.summary.isFree).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    const cached = await checkVisionModelAvailability(validConfig, {
+      fetchImpl: mockFetch as unknown as typeof fetch,
+    });
+    expect(cached.status).toBe('available');
+    expect(cached.fromCache).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -3,10 +3,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   Camera,
+  CheckCircle2,
   ImagePlus,
+  Loader2,
   RefreshCw,
   Settings2,
-  Sparkles,
   Wand2,
 } from 'lucide-react';
 import { MEALS, type MealKey, type VisionThinkingMode } from '../../domain/types';
@@ -17,7 +18,10 @@ import { preparePhotoFromSource, type PreparedPhoto } from '../../domain/vision/
 import {
   AI_PROVIDER_PRESETS,
   analyzeFoodPhotoWithVlm,
+  checkVisionModelAvailability,
+  inspectVisionModelConfig,
   parseVisionJson,
+  type AiModelPreflightSummary,
 } from '../../domain/vision/providers';
 import { groundVisionAnalysis, type GroundedMealAnalysis } from '../../domain/vision/grounding';
 import { estimateDish } from '../../domain/nutrition/dishEstimator';
@@ -173,7 +177,7 @@ export function SnapWorkbenchSheet() {
     aiConfig,
     setAiConfig,
     closeSnap,
-    setTab,
+    openAiSettings,
     showToast,
   } = useAppStore();
 
@@ -199,6 +203,23 @@ export function SnapWorkbenchSheet() {
   const [reasoningText, setReasoningText] = useState<string | undefined>(undefined);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isDemoSample, setIsDemoSample] = useState(false);
+
+  // 拍照前置 AI 模型可用性检测状态
+  const [modelCheck, setModelCheck] = useState<{
+    status: 'checking' | 'available' | 'unavailable';
+    summary: AiModelPreflightSummary;
+    latencyMs?: number;
+    reason?: string;
+  }>(() => {
+    const summary = inspectVisionModelConfig(aiConfig);
+    return {
+      status: summary.configValid ? 'checking' : 'unavailable',
+      summary,
+      reason: summary.reason,
+    };
+  });
+  const [checkingBeforePick, setCheckingBeforePick] = useState(false);
+  const checkSeqRef = useRef(0);
 
   // 无 Key / 离线模式下的快速文字拆解兜底
   const [offlineDishName, setOfflineDishName] = useState('');
@@ -235,10 +256,52 @@ export function SnapWorkbenchSheet() {
   }, [stage]);
 
   const activePreset = AI_PROVIDER_PRESETS.find((p) => p.id === aiConfig.provider);
-  const hasAiReady =
-    activePreset?.requiresKey === false
-      ? Boolean(aiConfig.baseUrl.trim() && aiConfig.model.trim())
-      : Boolean(aiConfig.apiKey.trim());
+  const preflightSummary = useMemo(() => inspectVisionModelConfig(aiConfig), [aiConfig]);
+  const hasAiReady = preflightSummary.configValid;
+
+  const runModelAvailabilityCheck = async (force = false) => {
+    const seq = ++checkSeqRef.current;
+    const summary = inspectVisionModelConfig(aiConfig);
+    if (!summary.configValid) {
+      setModelCheck({
+        status: 'unavailable',
+        summary,
+        reason: summary.reason,
+      });
+      return { status: 'unavailable' as const, summary, reason: summary.reason };
+    }
+
+    setModelCheck({ status: 'checking', summary });
+    const res = await checkVisionModelAvailability(aiConfig, {
+      force,
+      skipNetworkProbe: import.meta.env.MODE === 'test',
+    });
+    if (checkSeqRef.current === seq) {
+      setModelCheck({
+        status: res.status,
+        summary: res.summary,
+        latencyMs: res.latencyMs,
+        reason: res.reason,
+      });
+    }
+    return res;
+  };
+
+  useEffect(() => {
+    if (!snapOpen || mode !== 'camera') return;
+    void runModelAvailabilityCheck(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapOpen, mode, aiConfig.provider, aiConfig.baseUrl, aiConfig.model, aiConfig.apiKey]);
+
+  const redirectToApiKeyConfig = (reason?: string) => {
+    const brief = reason
+      ? reason.length > 34
+        ? `${reason.slice(0, 34)}…`
+        : reason
+      : '尚未配置可用 AI 视觉模型';
+    showToast(`未检测到可用 AI 模型（${brief}），已为你跳转到 API Key 配置页`, 'error');
+    openAiSettings();
+  };
 
   const runVlmPipeline = async (
     prepared: PreparedPhoto,
@@ -326,6 +389,20 @@ export function SnapWorkbenchSheet() {
   };
 
   const triggerPick = async (kind: 'camera' | 'gallery') => {
+    setCheckingBeforePick(true);
+    try {
+      const checkRes =
+        modelCheck.status === 'available' && modelCheck.summary.configValid
+          ? modelCheck
+          : await runModelAvailabilityCheck(false);
+      if (checkRes.status !== 'available') {
+        redirectToApiKeyConfig(checkRes.reason);
+        return;
+      }
+    } finally {
+      setCheckingBeforePick(false);
+    }
+
     if (isNativePlatform()) {
       try {
         const dataUrl = await captureNativePhoto(kind);
@@ -551,6 +628,103 @@ export function SnapWorkbenchSheet() {
           <div className="space-y-4">
             {stage === 'idle' && (
               <>
+                {/* 前置 AI 视觉模型检测状态卡：清楚展示当前模型及是否可用 */}
+                <div
+                  className={cn(
+                    'rounded-2xl border px-3.5 py-3 text-xs space-y-2',
+                    modelCheck.status === 'available'
+                      ? 'border-avocado/30 bg-avocado-soft/55'
+                      : modelCheck.status === 'checking'
+                        ? 'border-border bg-surface-subtle/80'
+                        : 'border-amber-500/35 bg-egg-yolk-soft/65',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      {modelCheck.status === 'checking' && (
+                        <Loader2 className="h-4 w-4 shrink-0 mt-0.5 animate-spin text-avocado" />
+                      )}
+                      {modelCheck.status === 'available' && (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-avocado" />
+                      )}
+                      {modelCheck.status === 'unavailable' && (
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center flex-wrap gap-1.5 font-extrabold text-ink">
+                          <span>
+                            {modelCheck.status === 'checking'
+                              ? '正在检测可用 AI 视觉模型…'
+                              : modelCheck.status === 'available'
+                                ? 'AI 视觉模型已就绪'
+                                : '未检测到可用的 AI 视觉模型'}
+                          </span>
+                          {modelCheck.status === 'available' && modelCheck.summary.isFree && (
+                            <Badge tone="avocado" className="py-0 px-1.5 text-[10px]">
+                              免费
+                            </Badge>
+                          )}
+                          {modelCheck.status === 'available' &&
+                            typeof modelCheck.latencyMs === 'number' &&
+                            modelCheck.latencyMs > 0 && (
+                              <span className="num-display text-[10px] font-semibold text-muted">
+                                {modelCheck.latencyMs}ms
+                              </span>
+                            )}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-ink/90 break-all">
+                          当前模型：{modelCheck.summary.displayName}
+                        </div>
+                        {modelCheck.status === 'unavailable' && modelCheck.reason && (
+                          <p className="mt-1 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                            {modelCheck.reason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void runModelAvailabilityCheck(true)}
+                        disabled={modelCheck.status === 'checking'}
+                        aria-label="重新检测 AI 模型"
+                        className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink border border-border hover:border-avocado transition cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={cn(
+                            'h-3 w-3',
+                            modelCheck.status === 'checking' && 'animate-spin',
+                          )}
+                        />
+                        重测
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAiSettings()}
+                        className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-avocado border border-border hover:border-avocado transition cursor-pointer"
+                      >
+                        <Settings2 className="h-3 w-3" />
+                        配置
+                      </button>
+                    </div>
+                  </div>
+
+                  {modelCheck.status === 'unavailable' && (
+                    <div className="pt-0.5">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => openAiSettings()}
+                        className="w-full"
+                      >
+                        <Settings2 className="h-3.5 w-3.5" />
+                        暂无可用 AI 模型 · 立即前往配置 API Key
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="rounded-3xl border-2 border-dashed border-amber-500/35 bg-gradient-to-b from-egg-yolk-soft/45 to-surface p-6 text-center space-y-4">
                   <div className="mx-auto flex justify-center">
                     <EggMascot mood="happy" size={64} />
@@ -589,11 +763,23 @@ export function SnapWorkbenchSheet() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                    <Button variant="accent" onClick={() => void triggerPick('camera')}>
-                      <Camera className="h-4 w-4" />
+                    <Button
+                      variant="accent"
+                      disabled={checkingBeforePick}
+                      onClick={() => void triggerPick('camera')}
+                    >
+                      {checkingBeforePick ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Camera className="h-4 w-4" />
+                      )}
                       立即拍照
                     </Button>
-                    <Button variant="secondary" onClick={() => void triggerPick('gallery')}>
+                    <Button
+                      variant="secondary"
+                      disabled={checkingBeforePick}
+                      onClick={() => void triggerPick('gallery')}
+                    >
                       <ImagePlus className="h-4 w-4" />
                       从相册选图
                     </Button>
@@ -609,29 +795,6 @@ export function SnapWorkbenchSheet() {
                       先用示例餐图体验 AI 拆解与滑块调克数
                     </button>
                   </div>
-                </div>
-
-                {/* 当前模型状态条 */}
-                <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-subtle/80 px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Sparkles className={cn('h-4 w-4 shrink-0', hasAiReady ? 'text-avocado' : 'text-egg-yolk')} />
-                    <span className="truncate text-ink font-medium">
-                      {hasAiReady
-                        ? `当前视觉引擎：${activePreset?.name ?? aiConfig.provider} · ${aiConfig.model}`
-                        : '尚未填写免费视觉 API Key（推荐智谱 GLM-4.6V-Flash 免费额度）'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeSnap();
-                      setTab('settings');
-                    }}
-                    className="inline-flex items-center gap-1 shrink-0 font-bold text-avocado hover:underline cursor-pointer"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                    去配置
-                  </button>
                 </div>
               </>
             )}
@@ -718,12 +881,9 @@ export function SnapWorkbenchSheet() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => {
-                        closeSnap();
-                        setTab('settings');
-                      }}
+                      onClick={() => openAiSettings()}
                     >
-                      去设置切平台/模型
+                      去配置 API Key / 切模型
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => void runDemoPreview()}>
                       先看示例效果

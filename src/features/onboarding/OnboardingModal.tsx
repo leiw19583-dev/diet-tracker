@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { GoalType, Sex, UserProfile } from '../../domain/types';
-import { calcGoals, defaultProfile, safeNum } from '../../domain/nutrition/calculator';
+import {
+  calcGoals,
+  defaultProfile,
+  round1,
+  safeNum,
+  sanitizeNumericDraft,
+} from '../../domain/nutrition/calculator';
 import { logWeight, saveProfile, seedDemoData } from '../../storage/db';
 import { todayStr } from '../../domain/nutrition/dateUtils';
 import { EggMascot } from '../../components/mascot/EggMascot';
@@ -16,16 +22,61 @@ export function OnboardingModal({
   onDone: () => void;
 }) {
   const showToast = useAppStore((s) => s.showToast);
-  const [form, setForm] = useState<UserProfile>({ ...defaultProfile(), ...profile });
+  const initial = { ...defaultProfile(), ...profile };
+  const [sex, setSex] = useState<Sex>(initial.sex);
+  const [goalType, setGoalType] = useState<GoalType>(initial.goalType);
+  const [ageText, setAgeText] = useState(String(initial.age));
+  const [heightText, setHeightText] = useState(String(initial.height));
+  const [weightText, setWeightText] = useState(String(initial.weight));
+  const [targetWeightText, setTargetWeightText] = useState(String(initial.targetWeight));
   const [busy, setBusy] = useState(false);
 
-  const preview = calcGoals(form);
+  const preview = calcGoals({
+    ...initial,
+    sex,
+    goalType,
+    age: safeNum(ageText, initial.age),
+    height: safeNum(heightText, initial.height),
+    weight: safeNum(weightText, initial.weight),
+    targetWeight: safeNum(targetWeightText, initial.targetWeight),
+  });
 
   const handleSave = async () => {
+    const age = Math.round(safeNum(ageText, NaN));
+    const height = round1(safeNum(heightText, NaN));
+    const weight = round1(safeNum(weightText, NaN));
+    const targetWeight = round1(safeNum(targetWeightText, NaN));
+
+    if (!Number.isFinite(age) || age < 10 || age > 100) {
+      showToast('请输入合理的年龄（10–100 岁）', 'error');
+      return;
+    }
+    if (!Number.isFinite(height) || height < 100 || height > 250) {
+      showToast('请输入合理的身高（100–250 厘米）', 'error');
+      return;
+    }
+    if (!Number.isFinite(weight) || weight < 25 || weight > 300) {
+      showToast('请输入合理的当前体重（25–300 公斤）', 'error');
+      return;
+    }
+    if (!Number.isFinite(targetWeight) || targetWeight < 25 || targetWeight > 300) {
+      showToast('请输入合理的目标体重（25–300 公斤）', 'error');
+      return;
+    }
+
     setBusy(true);
     try {
-      await saveProfile({ ...form, setupDone: true });
-      await logWeight(todayStr(), form.weight);
+      await saveProfile({
+        ...initial,
+        sex,
+        goalType,
+        age,
+        height,
+        weight,
+        targetWeight,
+        setupDone: true,
+      });
+      await logWeight(todayStr(), weight);
       showToast('已生成你的专属每日热量目标', 'success');
       onDone();
     } finally {
@@ -45,10 +96,13 @@ export function OnboardingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/95 p-4 overflow-y-auto">
-      <div className="soft-card w-full max-w-md rounded-[32px] p-6 sm:p-7 my-auto">
+    <div
+      data-scroll-container="onboarding"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-start bg-canvas/95 px-4 pt-5 pb-32 sm:py-8 overflow-y-auto overscroll-contain"
+    >
+      <div className="soft-card w-full max-w-md rounded-[32px] p-6 sm:p-7 sm:my-auto shrink-0">
         <div className="flex flex-col items-center text-center">
-          <EggMascot mood="celebrate" size={76} />
+          <EggMascot mood="celebrate" size={72} />
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink">
             欢迎来到 wahaw
           </h1>
@@ -59,13 +113,13 @@ export function OnboardingModal({
           </p>
         </div>
 
-        <div className="mt-6 space-y-4">
+        <div className="mt-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-muted">性别</label>
               <SegmentedControl<Sex>
-                value={form.sex}
-                onChange={(sex) => setForm((f) => ({ ...f, sex }))}
+                value={sex}
+                onChange={setSex}
                 options={[
                   { value: 'female', label: '女生' },
                   { value: 'male', label: '男生' },
@@ -75,8 +129,8 @@ export function OnboardingModal({
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-muted">目标方向</label>
               <SegmentedControl<GoalType>
-                value={form.goalType}
-                onChange={(goalType) => setForm((f) => ({ ...f, goalType }))}
+                value={goalType}
+                onChange={setGoalType}
                 options={[
                   { value: 'lose', label: '减脂' },
                   { value: 'maintain', label: '维持' },
@@ -87,52 +141,56 @@ export function OnboardingModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">年龄（岁）</span>
               <input
-                type="number"
-                min={12}
-                max={95}
-                value={form.age}
-                onChange={(e) => setForm((f) => ({ ...f, age: safeNum(e.target.value, 26) }))}
-                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="26"
+                aria-label="年龄（岁）"
+                value={ageText}
+                onChange={(e) => setAgeText(sanitizeNumericDraft(e.target.value, false))}
+                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none placeholder:text-muted/45"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">身高（厘米）</span>
               <input
-                type="number"
-                min={120}
-                max={230}
-                value={form.height}
-                onChange={(e) => setForm((f) => ({ ...f, height: safeNum(e.target.value, 165) }))}
-                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="165"
+                aria-label="身高（厘米）"
+                value={heightText}
+                onChange={(e) => setHeightText(sanitizeNumericDraft(e.target.value, true))}
+                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none placeholder:text-muted/45"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">当前体重（公斤）</span>
               <input
-                type="number"
-                step="0.1"
-                min={30}
-                max={250}
-                value={form.weight}
-                onChange={(e) => setForm((f) => ({ ...f, weight: safeNum(e.target.value, 60) }))}
-                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="60"
+                aria-label="当前体重（公斤）"
+                value={weightText}
+                onChange={(e) => setWeightText(sanitizeNumericDraft(e.target.value, true))}
+                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none placeholder:text-muted/45"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">目标体重（公斤）</span>
               <input
-                type="number"
-                step="0.1"
-                min={30}
-                max={250}
-                value={form.targetWeight}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, targetWeight: safeNum(e.target.value, 55) }))
-                }
-                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="55"
+                aria-label="目标体重（公斤）"
+                value={targetWeightText}
+                onChange={(e) => setTargetWeightText(sanitizeNumericDraft(e.target.value, true))}
+                className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none placeholder:text-muted/45"
               />
             </label>
           </div>

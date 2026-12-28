@@ -5,6 +5,28 @@ export function safeNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/**
+ * 规范化数字草稿字符串：允许完全清空与输入小数点，
+ * 避免受控数字框在删掉第一位数字时立刻跳回默认值。
+ */
+export function sanitizeNumericDraft(raw: string, allowDecimal = false): string {
+  const normalized = raw
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[。，,]/g, '.');
+  let out = '';
+  let hasDot = false;
+  for (const ch of normalized) {
+    if (ch >= '0' && ch <= '9') {
+      out += ch;
+    } else if (allowDecimal && ch === '.' && !hasDot) {
+      hasDot = true;
+      out += ch;
+    }
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }

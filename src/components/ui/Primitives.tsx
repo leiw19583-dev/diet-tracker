@@ -184,7 +184,7 @@ export function ModalSheet({
             exit={{ y: 48, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
             className={cn(
-              'relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-[28px] md:rounded-[28px] bg-surface border border-border shadow-2xl',
+              'relative z-10 flex max-h-[92%] w-full flex-col rounded-t-[28px] md:rounded-[28px] bg-surface border border-border shadow-2xl',
               maxWidthClass,
             )}
           >
@@ -204,7 +204,7 @@ export function ModalSheet({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="flex-1 overflow-y-auto px-5 pt-4 pb-10">{children}</div>
 
             {footer && (
               <div className="border-t border-border/70 px-5 py-3.5 bg-surface/95 rounded-b-[28px]">

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from './App';
-import { clearAllData, seedDemoData } from './storage/db';
+import { clearAllData, getProfile, seedDemoData } from './storage/db';
 import { useAppStore } from './store/useAppStore';
 
 describe('wahaw v2.0 核心界面交互集成测试', () => {
@@ -11,8 +11,85 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
       tab: 'today',
       snapOpen: false,
       companionOpen: false,
+      settingsFocusTarget: null,
       theme: 'light',
+      aiConfig: {
+        provider: 'zhipu',
+        apiKey: '',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        model: 'glm-4.6v-flash',
+        thinkingMode: 'deep',
+      },
     });
+  });
+
+  it('首次引导可清空并修改身体数据的第一位数字，正确保存后进入主界面', async () => {
+    render(<App />);
+
+    expect(await screen.findByText('欢迎来到 wahaw')).toBeInTheDocument();
+
+    const ageInput = screen.getByLabelText('年龄（岁）') as HTMLInputElement;
+    const heightInput = screen.getByLabelText('身高（厘米）') as HTMLInputElement;
+    const weightInput = screen.getByLabelText('当前体重（公斤）') as HTMLInputElement;
+    const targetInput = screen.getByLabelText('目标体重（公斤）') as HTMLInputElement;
+
+    // 关键回归：完全删空（包括第一位数字）时绝不能自动弹回默认值
+    fireEvent.change(ageInput, { target: { value: '' } });
+    expect(ageInput.value).toBe('');
+    fireEvent.change(ageInput, { target: { value: '19' } });
+    expect(ageInput.value).toBe('19');
+
+    fireEvent.change(heightInput, { target: { value: '' } });
+    expect(heightInput.value).toBe('');
+    fireEvent.change(heightInput, { target: { value: '178' } });
+    expect(heightInput.value).toBe('178');
+
+    fireEvent.change(weightInput, { target: { value: '' } });
+    expect(weightInput.value).toBe('');
+    fireEvent.change(weightInput, { target: { value: '72.5' } });
+    expect(weightInput.value).toBe('72.5');
+
+    fireEvent.change(targetInput, { target: { value: '' } });
+    expect(targetInput.value).toBe('');
+    fireEvent.change(targetInput, { target: { value: '65' } });
+    expect(targetInput.value).toBe('65');
+
+    fireEvent.click(screen.getByRole('button', { name: '开始轻盈记录' }));
+    expect(await screen.findByText('今日餐食记录', {}, { timeout: 4000 })).toBeInTheDocument();
+
+    const saved = await getProfile();
+    expect(saved?.age).toBe(19);
+    expect(saved?.height).toBe(178);
+    expect(saved?.weight).toBe(72.5);
+    expect(saved?.targetWeight).toBe(65);
+  });
+
+  it('拍照识别热量前检测 AI 模型状态，无可用模型时点拍照自动跳转到 API Key 配置页', async () => {
+    await seedDemoData();
+    render(<App />);
+
+    expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
+
+    // 未配置 Key 时打开拍一餐，应明确提示模型不可用并显示当前配置模型名
+    fireEvent.click(screen.getAllByRole('button', { name: /拍一餐|拍照识别热量/i })[0]);
+    expect(await screen.findByText('未检测到可用的 AI 视觉模型')).toBeInTheDocument();
+    expect(screen.getByText(/当前模型：智谱开放平台 · glm-4\.6v-flash/)).toBeInTheDocument();
+
+    // 点击立即拍照应自动关闭弹窗并跳转至设置页 AI API Key 配置区
+    fireEvent.click(screen.getByRole('button', { name: /立即拍照/i }));
+    await waitFor(() => {
+      expect(useAppStore.getState().snapOpen).toBe(false);
+      expect(useAppStore.getState().tab).toBe('settings');
+    });
+    expect(await screen.findByText('AI 拍照识热量引擎（免费自带 Key）')).toBeInTheDocument();
+
+    // 配置有效智谱 Key 后再打开拍一餐，应直接显示模型已就绪及具体模型名
+    act(() => {
+      useAppStore.getState().setAiConfig({ apiKey: 'validkeyid.secret123' });
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: /拍一餐|拍照识别热量/i })[0]);
+    expect(await screen.findByText('AI 视觉模型已就绪')).toBeInTheDocument();
+    expect(screen.getByText(/当前模型：智谱开放平台 · glm-4\.6v-flash/)).toBeInTheDocument();
   });
 
   it('首次打开显示欢迎引导，点击载入演示数据后正常进入今日看板', async () => {

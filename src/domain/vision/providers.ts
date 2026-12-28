@@ -555,3 +555,183 @@ export async function autoDetectFreeVisionModel(
     message: `已尝试 ${candidates.length} 个候选模型均未连通（最后错误：${lastMsg}），请核对 API Key 或网络。`,
   };
 }
+
+export interface AiModelPreflightSummary {
+  providerName: string;
+  modelId: string;
+  displayName: string;
+  isFree: boolean;
+  requiresKey: boolean;
+  configValid: boolean;
+  reason?: string;
+}
+
+export interface VisionAvailabilityResult {
+  status: 'available' | 'unavailable';
+  summary: AiModelPreflightSummary;
+  latencyMs?: number;
+  message: string;
+  reason?: string;
+  fromCache?: boolean;
+}
+
+const VISION_AVAILABILITY_TTL_MS = 180_000;
+const visionAvailabilityCache = new Map<
+  string,
+  { checkedAt: number; latencyMs: number; message: string }
+>();
+
+function availabilityCacheKey(config: AiProviderConfig): string {
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
+  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
+  const model = (config.model || preset?.defaultModel || '').trim();
+  const cleanKey = config.apiKey.replace(/\s+/g, '');
+  return `${config.provider}|${baseUrl}|${model}|${cleanKey}`;
+}
+
+export function clearVisionModelAvailabilityCache(): void {
+  visionAvailabilityCache.clear();
+}
+
+export function markVisionModelAvailability(
+  config: AiProviderConfig,
+  ok: boolean,
+  latencyMs = 0,
+  message = '模型可用',
+): void {
+  const key = availabilityCacheKey(config);
+  if (ok) {
+    visionAvailabilityCache.set(key, { checkedAt: Date.now(), latencyMs, message });
+  } else {
+    visionAvailabilityCache.delete(key);
+  }
+}
+
+/**
+ * 同步校验当前视觉模型配置是否完整、合法，并返回供界面展示的明确模型信息。
+ */
+export function inspectVisionModelConfig(config: AiProviderConfig): AiModelPreflightSummary {
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
+  const providerName = preset?.name ?? config.provider;
+  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
+  const modelId = (config.model || preset?.defaultModel || '').trim();
+  const cleanKey = config.apiKey.replace(/\s+/g, '');
+  const requiresKey = preset?.requiresKey !== false;
+  const matchedPresetModel = preset?.recommendedModels.find((m) => m.id === modelId);
+  const isFree =
+    !requiresKey ||
+    matchedPresetModel?.free === true ||
+    /:free$/i.test(modelId) ||
+    /-flash$/i.test(modelId);
+  const displayName = modelId ? `${providerName} · ${modelId}` : providerName;
+
+  if (!baseUrl || !modelId) {
+    return {
+      providerName,
+      modelId,
+      displayName,
+      isFree,
+      requiresKey,
+      configValid: false,
+      reason: '尚未填写完整的模型 ID 或接口地址',
+    };
+  }
+
+  if (requiresKey && !cleanKey) {
+    return {
+      providerName,
+      modelId,
+      displayName,
+      isFree,
+      requiresKey,
+      configValid: false,
+      reason: '尚未配置 API Key（推荐智谱免费视觉模型，0 扣费）',
+    };
+  }
+
+  const mismatch = detectKeyProviderMismatch(config.provider, cleanKey);
+  if (mismatch) {
+    return {
+      providerName,
+      modelId,
+      displayName,
+      isFree,
+      requiresKey,
+      configValid: false,
+      reason: mismatch,
+    };
+  }
+
+  return {
+    providerName,
+    modelId,
+    displayName,
+    isFree,
+    requiresKey,
+    configValid: true,
+  };
+}
+
+/**
+ * 拍照识热量前置检测：先校配置再探测当前视觉模型是否真正可用（命中 3 分钟缓存则毫秒级返回）。
+ */
+export async function checkVisionModelAvailability(
+  config: AiProviderConfig,
+  opts: { force?: boolean; fetchImpl?: typeof fetch; skipNetworkProbe?: boolean } = {},
+): Promise<VisionAvailabilityResult> {
+  const summary = inspectVisionModelConfig(config);
+  if (!summary.configValid) {
+    return {
+      status: 'unavailable',
+      summary,
+      message: summary.reason ?? '未检测到可用的 AI 视觉模型',
+      reason: summary.reason ?? '未检测到可用的 AI 视觉模型',
+    };
+  }
+
+  const cacheKey = availabilityCacheKey(config);
+  if (!opts.force) {
+    const cached = visionAvailabilityCache.get(cacheKey);
+    if (cached && Date.now() - cached.checkedAt < VISION_AVAILABILITY_TTL_MS) {
+      return {
+        status: 'available',
+        summary,
+        latencyMs: cached.latencyMs,
+        message: cached.message,
+        fromCache: true,
+      };
+    }
+  }
+
+  if (opts.skipNetworkProbe) {
+    return {
+      status: 'available',
+      summary,
+      message: '已配置可用视觉模型',
+    };
+  }
+
+  const probe = await testAiProviderConnection(config, opts.fetchImpl);
+  if (probe.ok) {
+    visionAvailabilityCache.set(cacheKey, {
+      checkedAt: Date.now(),
+      latencyMs: probe.latencyMs,
+      message: probe.message,
+    });
+    return {
+      status: 'available',
+      summary,
+      latencyMs: probe.latencyMs,
+      message: probe.message,
+    };
+  }
+
+  visionAvailabilityCache.delete(cacheKey);
+  return {
+    status: 'unavailable',
+    summary,
+    latencyMs: probe.latencyMs,
+    message: probe.message,
+    reason: probe.message,
+  };
+}

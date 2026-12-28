@@ -203,3 +203,21 @@ input[type="range"].wahaw-slider::-webkit-slider-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* 输入法弹起防遮挡：聚焦输入框时保留上下留白并自动收起底部导航栏 */
+input,
+textarea,
+select {
+  scroll-margin-top: 84px;
+  scroll-margin-bottom: 132px;
+}
+
+html.keyboard-open nav[aria-label="移动端主导航"] {
+  transform: translateY(125%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.keyboard-open main > div {
+  padding-bottom: 180px;
+}

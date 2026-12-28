@@ -18,9 +18,36 @@ import { CompanionDrawer } from './features/companion/CompanionDrawer';
 declare global {
   interface Window {
     __wahawHandleBack?: () => boolean;
+    __wahawSetIme?: (visible: boolean, imeBottomPx?: number) => void;
     WahawNative?: {
       setSystemTheme?: (bgHex: string, navHex: string, isLightBars: boolean) => void;
     };
+  }
+}
+
+function isEditableInput(el: EventTarget | null): el is HTMLElement {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+  if (el.tagName === 'INPUT') {
+    const type = (el as HTMLInputElement).type.toLowerCase();
+    return !['range', 'checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'hidden'].includes(type);
+  }
+  return el.isContentEditable;
+}
+
+function scrollFieldIntoSafeView(target: HTMLElement | null) {
+  if (!target || !isEditableInput(target)) return;
+  try {
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    }
+  } catch {
+    // 兼容不支持平滑选项的旧 WebView
+    try {
+      target.scrollIntoView(false);
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -83,6 +110,76 @@ export function App() {
     };
     return () => {
       delete window.__wahawHandleBack;
+    };
+  }, []);
+
+  // 全局软键盘防遮挡：响应原生 Android IME 高度变化、visualViewport 缩放与输入框聚焦，
+  // 自动上翻页面让当前填写的输入框始终停留在键盘上方可视区域内
+  useEffect(() => {
+    const timers: number[] = [];
+    let nativeImeActive = false;
+
+    const scheduleScroll = (el: HTMLElement | null) => {
+      if (!el || !isEditableInput(el)) return;
+      for (const delay of [60, 220, 420]) {
+        const id = window.setTimeout(() => {
+          if (document.activeElement === el) {
+            scrollFieldIntoSafeView(el);
+          }
+        }, delay);
+        timers.push(id);
+      }
+    };
+
+    window.__wahawSetIme = (visible: boolean) => {
+      nativeImeActive = visible;
+      document.documentElement.classList.toggle('keyboard-open', visible);
+      if (visible && document.activeElement instanceof HTMLElement) {
+        scheduleScroll(document.activeElement);
+      }
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (isEditableInput(e.target)) {
+        scheduleScroll(e.target);
+      }
+    };
+
+    const onFocusOut = () => {
+      const id = window.setTimeout(() => {
+        if (!nativeImeActive && !isEditableInput(document.activeElement)) {
+          document.documentElement.classList.remove('keyboard-open');
+        }
+      }, 120);
+      timers.push(id);
+    };
+
+    const vv = window.visualViewport;
+    const onViewportResize = () => {
+      if (!vv) return;
+      const shrunk = window.innerHeight - vv.height > 120;
+      if (!nativeImeActive) {
+        document.documentElement.classList.toggle(
+          'keyboard-open',
+          shrunk && isEditableInput(document.activeElement),
+        );
+      }
+      if (shrunk && document.activeElement instanceof HTMLElement) {
+        scheduleScroll(document.activeElement);
+      }
+    };
+
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    vv?.addEventListener('resize', onViewportResize);
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      delete window.__wahawSetIme;
+      document.documentElement.classList.remove('keyboard-open');
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+      vv?.removeEventListener('resize', onViewportResize);
     };
   }, []);
 

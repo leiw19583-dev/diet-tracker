@@ -30,6 +30,7 @@ interface AppUIState {
   snapOpen: boolean;
   snapDefaultMeal: MealKey;
   snapInitialMode: 'camera' | 'barcode' | 'search';
+  settingsFocusTarget: 'ai' | null;
   toast: ToastItem | null;
 
   setTab: (tab: NavTab) => void;
@@ -44,6 +45,8 @@ interface AppUIState {
   closeCompanion: () => void;
   openSnap: (meal?: MealKey, mode?: 'camera' | 'barcode' | 'search') => void;
   closeSnap: () => void;
+  openAiSettings: () => void;
+  clearSettingsFocusTarget: () => void;
   showToast: (message: string, tone?: ToastItem['tone']) => void;
   clearToast: () => void;
 }
@@ -85,6 +88,7 @@ export const useAppStore = create<AppUIState>()(
       snapOpen: false,
       snapDefaultMeal: defaultMealByHour(),
       snapInitialMode: 'camera',
+      settingsFocusTarget: null,
       toast: null,
 
       setTab: (tab) => set({ tab }),
@@ -118,6 +122,7 @@ export const useAppStore = create<AppUIState>()(
               apiKey: savedKeys[preset.id] ?? '',
               baseUrl: preset.baseUrl,
               model: preset.defaultModel,
+              thinkingMode: state.aiConfig.thinkingMode ?? 'deep',
             },
           };
         }),
@@ -154,6 +159,14 @@ export const useAppStore = create<AppUIState>()(
           snapInitialMode: mode,
         }),
       closeSnap: () => set({ snapOpen: false }),
+      openAiSettings: () =>
+        set({
+          snapOpen: false,
+          companionOpen: false,
+          tab: 'settings',
+          settingsFocusTarget: 'ai',
+        }),
+      clearSettingsFocusTarget: () => set({ settingsFocusTarget: null }),
       showToast: (message, tone = 'default') => {
         const id = ++toastSeq;
         set({ toast: { id, message, tone } });

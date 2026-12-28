@@ -162,7 +162,7 @@ export function AppShell({
       {/* 手机端对称 4+1 居中拍照 C 位底部栏：今日 · 减脂餐 · [拍一餐] · 趋势 · 我的 */}
       <nav
         aria-label="移动端主导航"
-        className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-border/60 bg-surface/94 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-40 lg:hidden border-t border-border/60 bg-surface/94 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] transition-all duration-150"
       >
         <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-1.5 pb-2">
           {NAV_ITEMS.slice(0, 2).map((item) => {
