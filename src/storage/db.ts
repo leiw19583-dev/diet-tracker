@@ -1,6 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import type {
   AiCacheRecord,
+  BodyMeasurementLog,
+  CycleSettings,
   DayExtra,
   FoodEditOverride,
   FoodItem,
@@ -15,6 +17,7 @@ import { BUILTIN_FOODS } from '../domain/data/builtinFoods';
 import { CHAIN_FOODS } from '../domain/data/chainFoods';
 import { defaultProfile, round1 } from '../domain/nutrition/calculator';
 import { todayStr } from '../domain/nutrition/dateUtils';
+import { normalizeCycleSettings } from '../domain/wellness/cycleEngine';
 
 export interface KeyValueRecord {
   key: string;
@@ -61,6 +64,63 @@ export const db = new WahawDB();
 
 const PROFILE_KEY = 'user-profile';
 const SAVED_RECIPES_KEY = 'saved-custom-recipes-v1';
+const CYCLE_SETTINGS_KEY = 'cycle-care-v1';
+const BODY_MEASUREMENTS_KEY = 'body-measurements-v1';
+
+export async function getCycleSettings(sex: UserProfile['sex'] = 'female'): Promise<CycleSettings> {
+  const row = await db.kv.get(CYCLE_SETTINGS_KEY);
+  return normalizeCycleSettings(row?.value as Partial<CycleSettings> | undefined, sex);
+}
+
+export async function saveCycleSettings(settings: CycleSettings): Promise<CycleSettings> {
+  const clean = normalizeCycleSettings(settings);
+  await db.kv.put({ key: CYCLE_SETTINGS_KEY, value: clean });
+  return clean;
+}
+
+export async function recordPeriodStart(date: string): Promise<CycleSettings> {
+  const cur = await getCycleSettings();
+  const nextStarts = Array.from(new Set([...cur.periodStarts, date])).sort();
+  return saveCycleSettings({ ...cur, enabled: true, periodStarts: nextStarts });
+}
+
+export async function removePeriodStart(date: string): Promise<CycleSettings> {
+  const cur = await getCycleSettings();
+  return saveCycleSettings({
+    ...cur,
+    periodStarts: cur.periodStarts.filter((d) => d !== date),
+  });
+}
+
+export async function getBodyMeasurements(): Promise<BodyMeasurementLog[]> {
+  const row = await db.kv.get(BODY_MEASUREMENTS_KEY);
+  if (!Array.isArray(row?.value)) return [];
+  return [...(row.value as BodyMeasurementLog[])].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function saveBodyMeasurement(entry: BodyMeasurementLog): Promise<BodyMeasurementLog[]> {
+  const list = await getBodyMeasurements();
+  const clean: BodyMeasurementLog = {
+    date: entry.date,
+    waistCm: entry.waistCm ? round1(entry.waistCm) : undefined,
+    hipCm: entry.hipCm ? round1(entry.hipCm) : undefined,
+    thighCm: entry.thighCm ? round1(entry.thighCm) : undefined,
+    armCm: entry.armCm ? round1(entry.armCm) : undefined,
+    note: entry.note?.trim() || undefined,
+  };
+  const next = [...list.filter((item) => item.date !== clean.date), clean].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  await db.kv.put({ key: BODY_MEASUREMENTS_KEY, value: next });
+  return next;
+}
+
+export async function deleteBodyMeasurement(date: string): Promise<BodyMeasurementLog[]> {
+  const list = await getBodyMeasurements();
+  const next = list.filter((item) => item.date !== date);
+  await db.kv.put({ key: BODY_MEASUREMENTS_KEY, value: next });
+  return next;
+}
 
 export async function getSavedRecipes(): Promise<FatLossRecipe[]> {
   const row = await db.kv.get(SAVED_RECIPES_KEY);
@@ -206,17 +266,29 @@ export async function resetFoodEdit(foodId: string): Promise<void> {
 }
 
 export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; photos: PhotoRecord[] }> {
-  const [profile, meals, dayExtras, weights, customFoods, usageRows, editRows, photos] =
-    await Promise.all([
-      getProfile(),
-      db.meals.toArray(),
-      db.dayExtras.toArray(),
-      db.weights.orderBy('date').toArray(),
-      db.customFoods.toArray(),
-      db.foodUsage.toArray(),
-      db.foodEdits.toArray(),
-      db.photos.toArray(),
-    ]);
+  const [
+    profile,
+    meals,
+    dayExtras,
+    weights,
+    customFoods,
+    usageRows,
+    editRows,
+    photos,
+    cycleSettings,
+    bodyMeasurements,
+  ] = await Promise.all([
+    getProfile(),
+    db.meals.toArray(),
+    db.dayExtras.toArray(),
+    db.weights.orderBy('date').toArray(),
+    db.customFoods.toArray(),
+    db.foodUsage.toArray(),
+    db.foodEdits.toArray(),
+    db.photos.toArray(),
+    getCycleSettings(),
+    getBodyMeasurements(),
+  ]);
 
   const foodUsage: Record<string, number> = {};
   for (const row of usageRows) foodUsage[row.foodId] = row.count;
@@ -231,7 +303,7 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
     payload: {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      appVersion: '2.0.0',
+      appVersion: '2.1.0',
       profile,
       meals,
       dayExtras,
@@ -240,6 +312,8 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
       foodUsage,
       foodEdits,
       photoIds: photos.map((p) => p.id),
+      cycleSettings,
+      bodyMeasurements,
     },
     photos,
   };
@@ -267,6 +341,15 @@ export async function restoreFromBackup(
       }
 
       await db.kv.put({ key: PROFILE_KEY, value: payload.profile });
+      if (payload.cycleSettings) {
+        await db.kv.put({
+          key: CYCLE_SETTINGS_KEY,
+          value: normalizeCycleSettings(payload.cycleSettings, payload.profile.sex),
+        });
+      }
+      if (Array.isArray(payload.bodyMeasurements)) {
+        await db.kv.put({ key: BODY_MEASUREMENTS_KEY, value: payload.bodyMeasurements });
+      }
       if (payload.meals.length) await db.meals.bulkPut(payload.meals);
       if (payload.dayExtras.length) await db.dayExtras.bulkPut(payload.dayExtras);
       if (payload.weights.length) await db.weights.bulkPut(payload.weights);
@@ -456,5 +539,23 @@ export async function seedDemoData(): Promise<void> {
     await db.weights.bulkPut(weights);
     await db.meals.bulkPut(meals);
     await db.dayExtras.put({ date: today, burned: 210, waterMl: 1250 });
+    await db.kv.put({
+      key: CYCLE_SETTINGS_KEY,
+      value: {
+        enabled: true,
+        cycleLength: 28,
+        periodLength: 5,
+        periodStarts: [offsetStr(-10)],
+      } satisfies CycleSettings,
+    });
+    await db.kv.put({
+      key: BODY_MEASUREMENTS_KEY,
+      value: [
+        { date: offsetStr(-17), waistCm: 71.2, hipCm: 94.0, thighCm: 53.5, armCm: 26.8 },
+        { date: offsetStr(-11), waistCm: 70.3, hipCm: 93.5, thighCm: 52.9, armCm: 26.5 },
+        { date: offsetStr(-5), waistCm: 69.2, hipCm: 93.0, thighCm: 52.3, armCm: 26.1 },
+        { date: today, waistCm: 68.4, hipCm: 92.6, thighCm: 51.8, armCm: 25.8 },
+      ] satisfies BodyMeasurementLog[],
+    });
   });
 }

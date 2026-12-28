@@ -5,14 +5,15 @@ import { formatDateCN, formatShortDate } from '../../domain/nutrition/dateUtils'
 interface WeightTrendChartProps {
   points: EwmaWeightPoint[];
   targetWeight: number;
+  periodDates?: ReadonlySet<string>;
 }
 
 /**
  * 可触控交互 SVG 体重趋势图：
- * 同时绘制「实测散点」与「EWMA 平滑趋势曲线」，过滤日常水分波动焦虑。
+ * 同时绘制「实测散点」、「EWMA 平滑趋势曲线」与可选的「经期水肿参考带」，过滤日常水分波动焦虑。
  * 采用 touch-pan-y + 方向判别：页面上下滑动 100% 流畅不卡顿，轻点或横向滑动才查看具体日期。
  */
-export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps) {
+export function WeightTrendChart({ points, targetWeight, periodDates }: WeightTrendChartProps) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const touchRef = useRef<{
     startX: number;
@@ -66,6 +67,8 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
   const targetY = yOf(targetWeight);
   const focusIndex = activeIdx !== null && activeIdx < points.length ? activeIdx : points.length - 1;
   const focused = points[focusIndex];
+  const hasAnyPeriod = Boolean(periodDates && points.some((p) => periodDates.has(p.date)));
+  const focusedIsPeriod = Boolean(periodDates?.has(focused.date));
 
   const selectNearest = (clientX: number, rect: DOMRect) => {
     const relX = ((clientX - rect.left) / rect.width) * width;
@@ -84,8 +87,15 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
   return (
     <div className="space-y-2">
       {/* 顶部实时联动指标条 */}
-      <div className="flex items-center justify-between rounded-2xl bg-surface-subtle/75 px-3.5 py-2 text-xs">
-        <div className="font-semibold text-muted">{formatDateCN(focused.date)}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-subtle/75 px-3.5 py-2 text-xs">
+        <div className="flex items-center gap-1.5 font-semibold text-muted">
+          <span>{formatDateCN(focused.date)}</span>
+          {focusedIsPeriod && (
+            <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-300">
+              经期水肿带
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-3.5">
           <span>
             实测{' '}
@@ -157,6 +167,27 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
             <stop offset="100%" stopColor="var(--brand-avocado)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
+
+        {/* 经期水肿参考竖带（让女生直观看到“经期微涨只是水分波动”） */}
+        {hasAnyPeriod &&
+          points.map((p, i) => {
+            if (!periodDates?.has(p.date)) return null;
+            const prevX = i > 0 ? (xOf(i - 1) + xOf(i)) / 2 : pad.left;
+            const nextX =
+              i < points.length - 1 ? (xOf(i) + xOf(i + 1)) / 2 : pad.left + plotW;
+            const bandW = Math.max(10, nextX - prevX);
+            return (
+              <rect
+                key={`period-${p.date}`}
+                x={prevX}
+                y={pad.top}
+                width={bandW}
+                height={plotH}
+                fill="rgba(244, 63, 94, 0.13)"
+                rx={4}
+              />
+            );
+          })}
 
         {/* 水平参考网格 */}
         {[0, 0.5, 1].map((t) => {
@@ -284,7 +315,7 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
         )}
       </svg>
 
-      <div className="flex items-center justify-center gap-4 text-[11px] text-muted">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-4 rounded-full bg-avocado" />
           EWMA 平滑趋势线
@@ -293,6 +324,12 @@ export function WeightTrendChart({ points, targetWeight }: WeightTrendChartProps
           <span className="h-2.5 w-2.5 rounded-full border-2 border-muted bg-surface" />
           每日实测（轻点查值）
         </span>
+        {hasAnyPeriod && (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-rose-600 dark:text-rose-300">
+            <span className="h-2.5 w-3.5 rounded-sm bg-rose-500/25 border border-rose-400/50" />
+            经期水肿参考带
+          </span>
+        )}
       </div>
     </div>
   );

@@ -164,7 +164,7 @@ export interface NutrientSum {
   f: number;
 }
 
-export type AiProviderId = 'zhipu' | 'siliconflow' | 'gemini' | 'openrouter' | 'ollama' | 'custom';
+export type AiProviderId = 'zhipu' | 'siliconflow';
 
 export interface AiProviderPreset {
   id: AiProviderId;
@@ -178,7 +178,6 @@ export interface AiProviderPreset {
   keyGuideUrl: string;
   financeOverviewUrl?: string;
   keyGuideSteps: readonly string[];
-  isGeminiNative?: boolean;
 }
 
 export type VisionThinkingMode = 'deep' | 'fast';
@@ -235,6 +234,27 @@ export interface V1BackupPayload {
   foodEdits?: Record<string, Record<string, unknown>>;
 }
 
+export type CyclePhaseId = 'period' | 'follicular' | 'ovulation' | 'luteal';
+
+export interface CycleSettings {
+  enabled: boolean;
+  /** 平均周期天数（通常 21–40 天，默认 28） */
+  cycleLength: number;
+  /** 每次经期持续天数（通常 3–8 天，默认 5） */
+  periodLength: number;
+  /** 历次经期第一天 YYYY-MM-DD（升序去重） */
+  periodStarts: string[];
+}
+
+export interface BodyMeasurementLog {
+  date: string; // YYYY-MM-DD
+  waistCm?: number;
+  hipCm?: number;
+  thighCm?: number;
+  armCm?: number;
+  note?: string;
+}
+
 export interface V2BackupPayload {
   schemaVersion: 2;
   exportedAt: string;
@@ -247,4 +267,6 @@ export interface V2BackupPayload {
   foodUsage: Record<string, number>;
   foodEdits: Record<string, FoodEditOverride>;
   photoIds?: string[];
+  cycleSettings?: CycleSettings;
+  bodyMeasurements?: BodyMeasurementLog[];
 }

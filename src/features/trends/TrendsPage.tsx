@@ -11,11 +11,13 @@ import {
   weightSeries,
   type DailyIntakePoint,
 } from '../../domain/science/tdee';
-import { db, deleteWeight, logWeight } from '../../storage/db';
+import { db, deleteWeight, getBodyMeasurements, getCycleSettings, logWeight } from '../../storage/db';
+import { getPeriodDateSet, defaultCycleSettings } from '../../domain/wellness/cycleEngine';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge, Button, Card, ModalSheet, SegmentedControl, cn } from '../../components/ui/Primitives';
 import { WeightTrendChart } from './WeightTrendChart';
 import { WeeklyCalorieChart } from './WeeklyCalorieChart';
+import { BodyMeasurementsCard } from '../wellness/BodyMeasurementsCard';
 
 export function TrendsPage({ profile }: { profile: UserProfile }) {
   const { weightRangeDays, setWeightRangeDays, showToast } = useAppStore();
@@ -24,6 +26,12 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
   const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), [], []);
   const meals = useLiveQuery(() => db.meals.toArray(), [], []);
   const extras = useLiveQuery(() => db.dayExtras.toArray(), [], []);
+  const bodyMeasurements = useLiveQuery(() => getBodyMeasurements(), [], []);
+  const cycleSettings = useLiveQuery(
+    () => getCycleSettings(profile.sex),
+    [profile.sex],
+    defaultCycleSettings(profile.sex),
+  );
 
   const [logOpen, setLogOpen] = useState(false);
   const [kgInput, setKgInput] = useState(String(profile.weight));
@@ -34,6 +42,10 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
   const series = useMemo(
     () => weightSeries(weights, weightRangeDays, today),
     [weights, weightRangeDays, today],
+  );
+  const periodDatesInSeries = useMemo(
+    () => getPeriodDateSet(cycleSettings, series.map((p) => p.date)),
+    [cycleSettings, series],
   );
   const allEwma = useMemo(() => computeEwmaWeights(weights), [weights]);
   const latestEwma = allEwma.length ? allEwma[allEwma.length - 1] : null;
@@ -192,7 +204,11 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
               ]}
             />
           </div>
-          <WeightTrendChart points={series} targetWeight={profile.targetWeight} />
+          <WeightTrendChart
+            points={series}
+            targetWeight={profile.targetWeight}
+            periodDates={periodDatesInSeries}
+          />
         </Card>
 
         <div className="space-y-4 lg:col-span-5">
@@ -253,6 +269,9 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
           </Card>
         </div>
       </div>
+
+      {/* 身材围度变化追踪（打破纯体重秤焦虑） */}
+      <BodyMeasurementsCard logs={bodyMeasurements} sex={profile.sex} />
 
       {/* 体重历史列表 */}
       <Card>

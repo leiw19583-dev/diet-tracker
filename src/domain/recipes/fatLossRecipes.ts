@@ -3,7 +3,14 @@ import type { AiProviderConfig, FoodItem, NutrientSum } from '../types';
 import { BUILTIN_FOODS } from '../data/builtinFoods';
 import { round1 } from '../nutrition/calculator';
 import { createFoodSearchIndex } from '../vision/grounding';
-import { AI_PROVIDER_PRESETS, extractJsonObject } from '../vision/providers';
+import {
+  AI_PROVIDER_PRESETS,
+  checkVisionModelAvailability,
+  detectKeyProviderMismatch,
+  extractJsonObject,
+  inspectVisionModelConfig,
+  type VisionAvailabilityResult,
+} from '../vision/providers';
 import { extractApiErrorMessage, platformHttpJson } from '../../platform/http';
 
 export type RecipeTool = '不粘锅' | '微波炉' | '空气炸锅' | '电饭煲' | '免开火';
@@ -795,19 +802,25 @@ export interface AiChefModelInfo {
   explanation: string;
 }
 
+export function resolveAiChefModelId(config: AiProviderConfig): string {
+  if (config.provider === 'siliconflow') return 'Qwen/Qwen2.5-7B-Instruct';
+  return 'glm-4-flash';
+}
+
+export function buildAiChefProbeConfig(config: AiProviderConfig): AiProviderConfig {
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider) ?? AI_PROVIDER_PRESETS[0];
+  return {
+    ...config,
+    provider: preset.id,
+    baseUrl: (config.baseUrl || preset.baseUrl).trim(),
+    model: resolveAiChefModelId(config),
+  };
+}
+
 /**
  * 透明展示当前「AI 厨神定制」所使用的文本模型与收费说明（让用户明确放心免费使用）
  */
 export function describeAiChefModel(config: AiProviderConfig): AiChefModelInfo {
-  if (config.provider === 'zhipu') {
-    return {
-      providerName: '智谱开放平台',
-      modelName: 'GLM-4-Flash（备用 GLM-4.5-Flash）',
-      isFree: true,
-      priceBadge: '免费 · 0 元',
-      explanation: '自动调用智谱官方免费文本模型，不消耗账户充值余额，最终热量由本地营养库二次精准核算。',
-    };
-  }
   if (config.provider === 'siliconflow') {
     return {
       providerName: '硅基流动',
@@ -817,43 +830,27 @@ export function describeAiChefModel(config: AiProviderConfig): AiChefModelInfo {
       explanation: '自动调用开源免费轻量文本模型，不消耗付费额度，热量由本地营养库二次核算。',
     };
   }
-  if (config.provider === 'ollama') {
-    return {
-      providerName: '本机 Ollama',
-      modelName: config.model || 'qwen2.5vl:7b',
-      isFree: true,
-      priceBadge: '离线永久免费',
-      explanation: '完全在你自己的电脑/局域网内运行，零出网、永久 0 费用。',
-    };
-  }
-  if (config.provider === 'gemini') {
-    return {
-      providerName: 'Google Gemini',
-      modelName: config.model || 'gemini-2.5-flash',
-      isFree: true,
-      priceBadge: '免费层级',
-      explanation: '使用 Google AI Studio 免费开发者配额生成做法，热量由本地营养库二次核算。',
-    };
-  }
-  if (config.provider === 'openrouter') {
-    const isFree = /:free$/i.test(config.model);
-    return {
-      providerName: 'OpenRouter',
-      modelName: config.model || 'qwen/qwen2.5-vl-72b-instruct:free',
-      isFree,
-      priceBadge: isFree ? '免费通道' : '按模型计费',
-      explanation: isFree
-        ? '当前为带 :free 后缀的免费开源路由模型，不扣费。'
-        : '当前所选模型可能按量计费，建议在「我的」切回智谱免费模型或带 :free 后缀模型。',
-    };
-  }
   return {
-    providerName: '自定义接口',
-    modelName: config.model || '未指定模型',
-    isFree: false,
-    priceBadge: '自定义计费',
-    explanation: '按你自填的接口计费规则执行；推荐在「我的」选用智谱 GLM-4-Flash 免费通道。',
+    providerName: '智谱开放平台',
+    modelName: 'GLM-4-Flash（备用 GLM-4.5-Flash）',
+    isFree: true,
+    priceBadge: '免费 · 0 元',
+    explanation: '自动调用智谱官方免费文本模型，不消耗账户充值余额，最终热量由本地营养库二次精准核算。',
   };
+}
+
+export function inspectAiChefConfig(config: AiProviderConfig) {
+  return inspectVisionModelConfig(buildAiChefProbeConfig(config));
+}
+
+/**
+ * 减脂餐 AI 厨神前置 API Key 与模型可用性审核（复用 3 分钟缓存探针）
+ */
+export async function checkAiChefAvailability(
+  config: AiProviderConfig,
+  opts: { force?: boolean; fetchImpl?: typeof fetch; skipNetworkProbe?: boolean } = {},
+): Promise<VisionAvailabilityResult> {
+  return checkVisionModelAvailability(buildAiChefProbeConfig(config), opts);
 }
 
 /**
@@ -867,21 +864,23 @@ export async function generateCustomRecipeWithAi(params: {
   fetchImpl?: typeof fetch;
 }): Promise<FatLossRecipe> {
   const { ingredients, config, remainingKcal, fetchImpl } = params;
-  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider);
-  const baseUrl = (config.baseUrl || preset?.baseUrl || '').trim().replace(/\/+$/, '');
+  const preset = AI_PROVIDER_PRESETS.find((p) => p.id === config.provider) ?? AI_PROVIDER_PRESETS[0];
+  const baseUrl = (config.baseUrl || preset.baseUrl).trim().replace(/\/+$/, '');
   const cleanKey = config.apiKey.replace(/\s+/g, '');
 
   // 菜谱生成属于纯文本任务：智谱与硅基流动优先自动走永久免费高速文本模型，绝不占用拥挤的视觉模型或触发付费搜索
   const textModelCandidates: string[] =
-    config.provider === 'zhipu'
-      ? ['glm-4-flash', 'glm-4.5-flash', config.model || 'glm-4.6v-flash']
-      : config.provider === 'siliconflow'
-        ? ['Qwen/Qwen2.5-7B-Instruct', config.model || 'Qwen/Qwen2.5-VL-7B-Instruct']
-        : [(config.model || preset?.defaultModel || '').trim()];
+    preset.id === 'siliconflow'
+      ? ['Qwen/Qwen2.5-7B-Instruct', config.model || 'Qwen/Qwen2.5-VL-7B-Instruct']
+      : ['glm-4-flash', 'glm-4.5-flash', config.model || 'glm-4.6v-flash'];
 
   const primaryModel = textModelCandidates[0];
-  if (!baseUrl || !primaryModel || (preset?.requiresKey !== false && !cleanKey)) {
+  if (!baseUrl || !primaryModel || !cleanKey) {
     throw new Error('请先在「我的」页配置免费的 AI API Key，即可解锁冰箱冷门食材 AI 定制。');
+  }
+  const mismatch = detectKeyProviderMismatch(preset.id, cleanKey);
+  if (mismatch) {
+    throw new Error(mismatch);
   }
 
   const budgetHint =
@@ -909,64 +908,47 @@ ${budgetHint}
 
   let rawText = '';
   let usedModel = primaryModel;
-  if (preset?.isGeminiNative) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${cleanKey}`,
+  };
+
+  let lastErrMsg = '定制失败，请稍后重试';
+  for (const candidateModel of textModelCandidates) {
+    const body: Record<string, unknown> = {
+      model: candidateModel,
+      temperature: 0.4,
+      max_tokens: 1400,
+      messages: [{ role: 'user', content: prompt }],
+    };
+    if (preset.id === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(candidateModel)) {
+      body.thinking = { type: 'disabled' };
+    }
     const res = await platformHttpJson({
-      url: `${baseUrl}/models/${encodeURIComponent(primaryModel)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
+      url: `${baseUrl}/chat/completions`,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       timeoutMs: 45_000,
       fetchImpl,
-      body: {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
-      },
+      body,
     });
-    if (!res.ok) throw new Error(`定制失败（${extractApiErrorMessage(res)}）`);
-    const data = res.data as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-  } else {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
-
-    let lastErrMsg = '定制失败，请稍后重试';
-    for (const candidateModel of textModelCandidates) {
-      const body: Record<string, unknown> = {
-        model: candidateModel,
-        temperature: 0.4,
-        max_tokens: 1400,
-        messages: [{ role: 'user', content: prompt }],
+    if (res.ok) {
+      const data = res.data as {
+        choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
       };
-      if (config.provider === 'zhipu' && /(4\.5|4\.6|5\.)/i.test(candidateModel)) {
-        body.thinking = { type: 'disabled' };
-      }
-      const res = await platformHttpJson({
-        url: `${baseUrl}/chat/completions`,
-        method: 'POST',
-        headers,
-        timeoutMs: 45_000,
-        fetchImpl,
-        body,
-      });
-      if (res.ok) {
-        const data = res.data as {
-          choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
-        };
-        const content = data?.choices?.[0]?.message?.content;
-        rawText = Array.isArray(content)
-          ? content.map((c) => c.text ?? '').join('')
-          : (content ?? '');
-        usedModel = candidateModel;
-        break;
-      }
-      lastErrMsg = `定制失败（${extractApiErrorMessage(res)}）`;
-      if (res.status === 401 || res.status === 403) {
-        throw new Error(lastErrMsg);
-      }
+      const content = data?.choices?.[0]?.message?.content;
+      rawText = Array.isArray(content)
+        ? content.map((c) => c.text ?? '').join('')
+        : (content ?? '');
+      usedModel = candidateModel;
+      break;
     }
-    if (!rawText.trim()) throw new Error(lastErrMsg);
+    lastErrMsg = `定制失败（${extractApiErrorMessage(res)}）`;
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(lastErrMsg);
+    }
   }
+  if (!rawText.trim()) throw new Error(lastErrMsg);
 
   const parsed = AiRecipeSchema.parse(extractJsonObject(rawText));
   return {

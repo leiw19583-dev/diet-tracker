@@ -7,7 +7,7 @@ import type {
   MealKey,
   ThemeMode,
 } from '../domain/types';
-import { AI_PROVIDER_PRESETS } from '../domain/vision/providers';
+import { AI_PROVIDER_PRESETS, normalizeAiProviderConfig } from '../domain/vision/providers';
 import { todayStr } from '../domain/nutrition/dateUtils';
 
 export type NavTab = 'today' | 'recipes' | 'trends' | 'foods' | 'settings';
@@ -185,6 +185,23 @@ export const useAppStore = create<AppUIState>()(
         apiKeysByProvider: state.apiKeysByProvider,
         companion: state.companion,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<AppUIState>;
+        const nextAi = normalizeAiProviderConfig(persisted.aiConfig ?? currentState.aiConfig);
+        const savedKeys: Partial<Record<AiProviderId, string>> = {
+          zhipu: persisted.apiKeysByProvider?.zhipu ?? '',
+          siliconflow: persisted.apiKeysByProvider?.siliconflow ?? '',
+        };
+        if (!nextAi.apiKey && savedKeys[nextAi.provider]) {
+          nextAi.apiKey = savedKeys[nextAi.provider] ?? '';
+        }
+        return {
+          ...currentState,
+          ...persisted,
+          aiConfig: nextAi,
+          apiKeysByProvider: savedKeys,
+        };
+      },
     },
   ),
 );

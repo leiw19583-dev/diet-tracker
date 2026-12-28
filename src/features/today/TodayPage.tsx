@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Sparkles } from 'lucide-react';
+import { Camera, Share2, Sparkles } from 'lucide-react';
 import { MEALS, type MealEntry, type MealKey, type PhotoRecord, type UserProfile } from '../../domain/types';
-import { calcGoals, newId, safeNum, sumNutrients } from '../../domain/nutrition/calculator';
+import {
+  calcGoals,
+  newId,
+  safeNum,
+  sanitizeNumericDraft,
+  sumNutrients,
+} from '../../domain/nutrition/calculator';
 import { addDays } from '../../domain/nutrition/dateUtils';
-import { addMealEntry, db, logWeight, upsertDayExtra } from '../../storage/db';
+import { addMealEntry, db, getCycleSettings, logWeight, upsertDayExtra } from '../../storage/db';
+import { defaultCycleSettings } from '../../domain/wellness/cycleEngine';
 import { useAppStore } from '../../store/useAppStore';
 import { hapticLight } from '../../platform/adapter';
 import { Button, ModalSheet, PhotoLightbox } from '../../components/ui/Primitives';
@@ -13,6 +20,8 @@ import { CalorieArcCard } from './CalorieArcCard';
 import { QuickVitalsStrip } from './QuickVitalsStrip';
 import { MealTimelineCard } from './MealTimelineCard';
 import { EntryDetailSheet } from './EntryDetailSheet';
+import { CycleCareCard } from '../wellness/CycleCareCard';
+import { CheckinPosterModal } from '../poster/CheckinPosterModal';
 
 export function TodayPage({
   profile,
@@ -58,6 +67,11 @@ export function TodayPage({
 
   const photos = useLiveQuery(() => db.photos.toArray(), [], [] as PhotoRecord[]);
   const photoMap = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
+  const cycleSettings = useLiveQuery(
+    () => getCycleSettings(profile.sex),
+    [profile.sex],
+    defaultCycleSettings(profile.sex),
+  );
 
   const [editingEntry, setEditingEntry] = useState<MealEntry | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
@@ -65,6 +79,7 @@ export function TodayPage({
   const [burnedVal, setBurnedVal] = useState('0');
   const [weightOpen, setWeightOpen] = useState(false);
   const [weightVal, setWeightVal] = useState(String(profile.weight));
+  const [posterOpen, setPosterOpen] = useState(false);
 
   const goals = useMemo(() => calcGoals(profile), [profile]);
   const totals = useMemo(() => sumNutrients(dayMeals), [dayMeals]);
@@ -182,6 +197,13 @@ export function TodayPage({
             onOpenWeightSheet={openWeightModal}
           />
 
+          {/* 女生专属生理期智能护航联动卡 */}
+          <CycleCareCard
+            profile={profile}
+            selectedDate={selectedDate}
+            settings={cycleSettings}
+          />
+
           {/* 快捷拍照横幅卡片 */}
           <button
             type="button"
@@ -210,11 +232,22 @@ export function TodayPage({
 
         {/* 右侧餐次时间轴 */}
         <div className="space-y-3.5 lg:col-span-7">
-          <div className="flex items-baseline justify-between px-1">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink">今日餐食记录</h2>
-            <span className="text-xs font-medium text-muted">
-              {dayMeals.length ? `共 ${dayMeals.length} 项` : '点击卡片右上角拍照或搜索'}
-            </span>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-lg font-extrabold tracking-tight text-ink">今日餐食记录</h2>
+              <span className="text-[11px] font-medium text-muted">
+                {dayMeals.length ? `共 ${dayMeals.length} 项` : '点击卡片右上角拍照或搜索'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPosterOpen(true)}
+              aria-label="生成小红书打卡海报"
+              className="inline-flex items-center gap-1.5 rounded-full bg-egg-yolk-soft/90 border border-egg-yolk/40 px-3.5 py-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-200 hover:brightness-95 active:scale-[0.98] transition cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+            >
+              <Share2 className="h-3.5 w-3.5 shrink-0" />
+              <span>打卡海报</span>
+            </button>
           </div>
 
           {MEALS.map((meta) => (
@@ -255,11 +288,11 @@ export function TodayPage({
           <label className="block rounded-2xl bg-surface-subtle px-4 py-3">
             <span className="text-xs font-semibold text-muted">消耗热量（大卡）</span>
             <input
-              type="number"
-              min={0}
-              max={10000}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
               value={burnedVal}
-              onChange={(e) => setBurnedVal(e.target.value)}
+              onChange={(e) => setBurnedVal(sanitizeNumericDraft(e.target.value, false))}
               className="num-display mt-1 w-full bg-transparent text-3xl font-extrabold text-ink outline-none"
             />
           </label>
@@ -296,12 +329,11 @@ export function TodayPage({
           <label className="block rounded-2xl bg-surface-subtle px-4 py-3">
             <span className="text-xs font-semibold text-muted">体重（公斤）</span>
             <input
-              type="number"
-              step="0.1"
-              min={30}
-              max={300}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={weightVal}
-              onChange={(e) => setWeightVal(e.target.value)}
+              onChange={(e) => setWeightVal(sanitizeNumericDraft(e.target.value, true))}
               className="num-display mt-1 w-full bg-transparent text-3xl font-extrabold text-ink outline-none"
             />
           </label>
@@ -321,6 +353,23 @@ export function TodayPage({
           </div>
         </div>
       </ModalSheet>
+
+      {/* 小红书 3:4 手账风打卡海报生成器 */}
+      <CheckinPosterModal
+        open={posterOpen}
+        onClose={() => setPosterOpen(false)}
+        profile={profile}
+        selectedDate={selectedDate}
+        totals={totals}
+        calorieGoal={goals.calorieGoal}
+        burned={dayExtra?.burned ?? 0}
+        waterMl={dayExtra?.waterMl ?? 0}
+        weightKg={latestWeight?.kg ?? null}
+        meals={dayMeals}
+        photoMap={photoMap}
+        allMealDates={allMealDates}
+        cycleSettings={cycleSettings}
+      />
 
       {/* 餐食照片全屏灯箱 */}
       <PhotoLightbox

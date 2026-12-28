@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   ChefHat,
   ClipboardPaste,
   Clock,
@@ -9,7 +11,8 @@ import {
   Flame,
   Loader2,
   Plus,
-  ShieldCheck,
+  RefreshCw,
+  Settings2,
   Sparkles,
   Trash2,
   Utensils,
@@ -29,14 +32,17 @@ import {
   sumNutrients,
 } from '../../domain/nutrition/calculator';
 import {
+  checkAiChefAvailability,
   computeRecipeNutrition,
   describeAiChefModel,
   generateCustomRecipeWithAi,
+  inspectAiChefConfig,
   normalizeIngredientName,
   parseFridgeInputText,
   QUICK_FRIDGE_INGREDIENTS,
   type FatLossRecipe,
 } from '../../domain/recipes/fatLossRecipes';
+import type { AiModelPreflightSummary } from '../../domain/vision/providers';
 import {
   buildAssistantRecipePrompt,
   parseFreeformRecipeText,
@@ -67,7 +73,7 @@ const SCALE_OPTIONS: ReadonlyArray<{ value: '0.7' | '1' | '1.3'; label: string }
 ];
 
 export function RecipesPage({ profile }: { profile: UserProfile }) {
-  const { selectedDate, aiConfig, setTab, showToast } = useAppStore();
+  const { selectedDate, aiConfig, openAiSettings, showToast } = useAppStore();
 
   const customFoods = useLiveQuery(() => db.customFoods.toArray(), [], []);
   const foodEdits = useLiveQuery(() => db.foodEdits.toArray(), [], []);
@@ -91,8 +97,50 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
   const [selectedIngredients, setSelectedIngredients] = useState<string[]>([]);
   const [showAllChips, setShowAllChips] = useState(false);
 
-  // 免费高速大模型定制状态
+  // 免费高速大模型定制状态 + 前置 API Key 可用性检测
   const [aiLoading, setAiLoading] = useState(false);
+  const [chefCheck, setChefCheck] = useState<{
+    status: 'checking' | 'available' | 'unavailable';
+    summary: AiModelPreflightSummary;
+    latencyMs?: number;
+    reason?: string;
+  }>(() => {
+    const summary = inspectAiChefConfig(aiConfig);
+    return {
+      status: summary.configValid ? 'checking' : 'unavailable',
+      summary,
+      reason: summary.reason,
+    };
+  });
+  const chefCheckSeqRef = useRef(0);
+
+  const runChefAvailabilityCheck = async (force = false) => {
+    const seq = ++chefCheckSeqRef.current;
+    const summary = inspectAiChefConfig(aiConfig);
+    if (!summary.configValid) {
+      setChefCheck({ status: 'unavailable', summary, reason: summary.reason });
+      return { status: 'unavailable' as const, summary, reason: summary.reason };
+    }
+    setChefCheck({ status: 'checking', summary });
+    const res = await checkAiChefAvailability(aiConfig, {
+      force,
+      skipNetworkProbe: import.meta.env.MODE === 'test',
+    });
+    if (chefCheckSeqRef.current === seq) {
+      setChefCheck({
+        status: res.status,
+        summary: res.summary,
+        latencyMs: res.latencyMs,
+        reason: res.reason,
+      });
+    }
+    return res;
+  };
+
+  useEffect(() => {
+    void runChefAvailabilityCheck(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiConfig.provider, aiConfig.baseUrl, aiConfig.apiKey]);
 
   // 粘贴小布/小V/小爱/豆包/小红书菜谱导入弹窗
   const [importOpen, setImportOpen] = useState(false);
@@ -156,20 +204,37 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
   };
 
   const handleAiCustomRecipe = async () => {
-    const targetIngredients =
-      selectedIngredients.length > 0
-        ? selectedIngredients
-        : parseFridgeInputText(inputVal);
-    if (!targetIngredients.length) {
-      showToast('先输入或点选 1–3 样你手头的食材吧', 'error');
-      return;
-    }
-    if (selectedIngredients.length === 0) {
-      setSelectedIngredients(targetIngredients);
-      setInputVal('');
-    }
+    // 第一步：先审核 API Key 与免费厨神模型是否真正可用，不可用直接引导跳转配置页
     setAiLoading(true);
     try {
+      const checkRes =
+        chefCheck.status === 'available' && chefCheck.summary.configValid
+          ? chefCheck
+          : await runChefAvailabilityCheck(false);
+      if (checkRes.status !== 'available') {
+        const brief = checkRes.reason
+          ? checkRes.reason.length > 34
+            ? `${checkRes.reason.slice(0, 34)}…`
+            : checkRes.reason
+          : '尚未配置可用 API Key';
+        showToast(`未检测到可用 AI 厨神（${brief}），已为你跳转到 API Key 配置页`, 'error');
+        openAiSettings();
+        return;
+      }
+
+      const targetIngredients =
+        selectedIngredients.length > 0
+          ? selectedIngredients
+          : parseFridgeInputText(inputVal);
+      if (!targetIngredients.length) {
+        showToast('先输入或点选 1–3 样你手头的食材吧', 'error');
+        return;
+      }
+      if (selectedIngredients.length === 0) {
+        setSelectedIngredients(targetIngredients);
+        setInputVal('');
+      }
+
       const recipe = await generateCustomRecipeWithAi({
         ingredients: targetIngredients,
         config: aiConfig,
@@ -183,8 +248,8 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : '定制失败，请稍后重试';
       showToast(msg, 'error');
-      if (msg.includes('API Key')) {
-        setTab('settings');
+      if (msg.includes('API Key') || msg.includes('401') || msg.includes('403')) {
+        openAiSettings();
       }
     } finally {
       setAiLoading(false);
@@ -348,27 +413,89 @@ export function RecipesPage({ profile }: { profile: UserProfile }) {
           </Button>
         </div>
 
-        {/* AI 厨神模型与免费计费透明说明 */}
-        <div className="rounded-2xl bg-surface-subtle/80 border border-border/40 px-3 py-2.5 text-[11px] leading-relaxed space-y-1">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 font-bold text-ink">
-              <ShieldCheck className="h-3.5 w-3.5 text-avocado shrink-0" />
-              当前厨神模型：{chefModelInfo.providerName} · {chefModelInfo.modelName}
-            </span>
-            <Badge tone={chefModelInfo.isFree ? 'avocado' : 'yolk'} className="py-0 px-2 text-[10px]">
-              {chefModelInfo.priceBadge}
-            </Badge>
-          </div>
-          <p className="text-muted">
-            {chefModelInfo.explanation}
+        {/* AI 厨神 API Key 可用性前置检测卡与免费说明 */}
+        <div
+          className={cn(
+            'rounded-2xl border px-3 py-2.5 text-[11px] leading-relaxed space-y-1.5',
+            chefCheck.status === 'available'
+              ? 'border-avocado/30 bg-avocado-soft/50'
+              : chefCheck.status === 'checking'
+                ? 'border-border/60 bg-surface-subtle/80'
+                : 'border-amber-500/35 bg-egg-yolk-soft/60',
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 font-extrabold text-ink">
+              {chefCheck.status === 'checking' && (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-avocado" />
+              )}
+              {chefCheck.status === 'available' && (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-avocado" />
+              )}
+              {chefCheck.status === 'unavailable' && (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+              )}
+              <span className="truncate">
+                {chefCheck.status === 'checking'
+                  ? '正在检测 AI 厨神可用性…'
+                  : chefCheck.status === 'available'
+                    ? 'AI 厨神已就绪'
+                    : '未检测到可用 AI 厨神模型'}
+              </span>
+              <Badge tone={chefModelInfo.isFree ? 'avocado' : 'yolk'} className="py-0 px-1.5 text-[10px] shrink-0">
+                {chefModelInfo.priceBadge}
+              </Badge>
+            </div>
             <button
               type="button"
-              onClick={() => setTab('settings')}
-              className="ml-1.5 font-bold text-avocado hover:underline cursor-pointer"
+              onClick={() => void runChefAvailabilityCheck(true)}
+              disabled={chefCheck.status === 'checking'}
+              aria-label="重新检测 AI 厨神"
+              className="inline-flex items-center gap-1 shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-ink border border-border hover:border-avocado transition cursor-pointer disabled:opacity-50"
             >
-              去设置核对余额/切换 →
+              <RefreshCw className={cn('h-2.5 w-2.5', chefCheck.status === 'checking' && 'animate-spin')} />
+              重测
             </button>
-          </p>
+          </div>
+
+          <div className="font-mono text-[11px] font-semibold text-ink/90 break-all">
+            当前厨神模型：{chefModelInfo.providerName} · {chefModelInfo.modelName}
+            {chefCheck.status === 'available' &&
+              typeof chefCheck.latencyMs === 'number' &&
+              chefCheck.latencyMs > 0 && (
+                <span className="ml-1.5 font-sans text-[10px] text-muted">
+                  ({chefCheck.latencyMs}ms)
+                </span>
+              )}
+          </div>
+
+          {chefCheck.status === 'unavailable' ? (
+            <div className="space-y-2 pt-0.5">
+              {chefCheck.reason && (
+                <p className="text-amber-900 dark:text-amber-200">{chefCheck.reason}</p>
+              )}
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => openAiSettings()}
+                className="w-full"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                去配置免费 API Key（含小白保姆级教程）
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted">
+              {chefModelInfo.explanation}
+              <button
+                type="button"
+                onClick={() => openAiSettings()}
+                className="ml-1.5 font-bold text-avocado hover:underline cursor-pointer"
+              >
+                去设置核对余额/教程 →
+              </button>
+            </p>
+          )}
         </div>
 
         {/* 常见冰箱食材 1 秒点选 */}

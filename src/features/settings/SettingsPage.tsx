@@ -44,6 +44,7 @@ import { exportBinaryFile } from '../../platform/adapter';
 import { useAppStore } from '../../store/useAppStore';
 import { EggMascot } from '../../components/mascot/EggMascot';
 import { Badge, Button, Card, SegmentedControl, cn } from '../../components/ui/Primitives';
+import { ApiKeyGuideSheet, BeginnerGuideTriggerButton } from './ApiKeyGuideSheet';
 
 export function SettingsPage({ profile }: { profile: UserProfile }) {
   const {
@@ -69,6 +70,7 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [highlightAi, setHighlightAi] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const aiSectionRef = useRef<HTMLDivElement | null>(null);
@@ -272,12 +274,12 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                   <h2 className="text-base font-extrabold text-ink">AI 拍照识热量引擎（免费自带 Key）</h2>
                 </div>
                 <p className="mt-1 text-xs text-muted leading-relaxed">
-                  不填写 Key 也能 100% 离线记账；填一个免费视觉 API Key（或连本机 Ollama），即可开启「拍照拆解食材 + 本地营养库确定性校验」。Key 仅保存在你的设备本地。
+                  不填写 Key 也能 100% 离线记账；领一把免费 API Key 贴进来，即可同时开启「拍照拆解食材算热量」与「减脂餐免费 AI 厨神」。Key 仅保存在你的设备本地。
                 </p>
               </div>
             </div>
 
-            {/* 6 大免费/开源视觉模型预设卡片 */}
+            {/* 精选 2 家国内直连免费供应商卡片 */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {AI_PROVIDER_PRESETS.map((preset) => {
                 const active = aiConfig.provider === preset.id;
@@ -311,9 +313,13 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
             </div>
 
             {activePreset && (
-              <div className="rounded-2xl bg-egg-yolk-soft/55 border border-amber-500/20 p-3.5 text-xs leading-relaxed space-y-2">
+              <div className="rounded-2xl bg-egg-yolk-soft/55 border border-amber-500/20 p-3.5 text-xs leading-relaxed space-y-2.5">
                 <p className="font-semibold text-ink">{activePreset.freeTierNote}</p>
-                <ol className="space-y-1.5 text-muted list-decimal list-inside">
+
+                {/* 纯小白女生专属超详细图文教程文档入口 */}
+                <BeginnerGuideTriggerButton onClick={() => setGuideOpen(true)} />
+
+                <ol className="space-y-1 text-[11px] text-muted list-decimal list-inside">
                   {activePreset.keyGuideSteps.map((step, i) => (
                     <li
                       key={i}
@@ -809,6 +815,19 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
           </Card>
         </div>
       </div>
+
+      {/* 零基础保姆级 API Key 图文教程文档弹窗 */}
+      <ApiKeyGuideSheet
+        open={guideOpen}
+        initialProvider={aiConfig.provider}
+        onClose={() => setGuideOpen(false)}
+        onDoneGoPaste={(pickedProvider) => {
+          if (pickedProvider !== aiConfig.provider) {
+            selectAiProvider(pickedProvider);
+          }
+          window.setTimeout(() => apiKeyInputRef.current?.focus(), 160);
+        }}
+      />
     </div>
   );
 }

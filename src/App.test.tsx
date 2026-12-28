@@ -92,6 +92,41 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     expect(screen.getByText(/当前模型：智谱开放平台 · glm-4\.6v-flash/)).toBeInTheDocument();
   });
 
+  it('减脂餐 AI 厨神未配 Key 自动引导至设置页，设置页仅保留两家供应商并可打开小白图文教程', async () => {
+    await seedDemoData();
+    render(<App />);
+
+    expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
+
+    // 验证生理期智能护航卡片与打卡海报弹窗
+    expect(await screen.findByText(/减脂黄金周/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /生成小红书打卡海报/i }));
+    expect(await screen.findByText('生成小红书手账风打卡海报')).toBeInTheDocument();
+    act(() => {
+      window.__wahawHandleBack?.();
+    });
+
+    // 切到减脂餐页：无 Key 时显示不可用，点免费 AI 厨神自动跳转到设置页
+    fireEvent.click(screen.getAllByRole('button', { name: '减脂餐' })[0]);
+    expect(await screen.findByText('未检测到可用 AI 厨神模型')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /免费 AI 厨神/i }));
+    await waitFor(() => {
+      expect(useAppStore.getState().tab).toBe('settings');
+    });
+
+    // 设置页只保留智谱开放平台 + 硅基流动，其他 4 家彻底移除
+    expect(await screen.findByText('智谱开放平台')).toBeInTheDocument();
+    expect(screen.getByText('硅基流动 SiliconFlow')).toBeInTheDocument();
+    expect(screen.queryByText('Google Gemini')).not.toBeInTheDocument();
+    expect(screen.queryByText('OpenRouter')).not.toBeInTheDocument();
+    expect(screen.queryByText(/本地 Ollama/)).not.toBeInTheDocument();
+
+    // 点击打开纯新手保姆级图文教程弹窗
+    fireEvent.click(screen.getByRole('button', { name: /零基础保姆级图文教程/i }));
+    expect(await screen.findByText('零基础保姆级 API Key 图文教程')).toBeInTheDocument();
+    expect(screen.getByText(/避坑必看！表格向左滑再点「复制」/)).toBeInTheDocument();
+  });
+
   it('首次打开显示欢迎引导，点击载入演示数据后正常进入今日看板', async () => {
     render(<App />);
 

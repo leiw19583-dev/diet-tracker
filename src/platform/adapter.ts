@@ -50,12 +50,13 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * 跨端导出文件（支持 JSON 与 .wahaw.zip）
+ * 跨端导出文件（支持 JSON、.wahaw.zip 与 PNG 打卡海报）
  */
 export async function exportBinaryFile(
   bytes: Uint8Array,
   filename: string,
   mimeType: string,
+  dialogTitle = '保存或分享 wahaw 文件',
 ): Promise<void> {
   if (isNativePlatform()) {
     const base64 = uint8ToBase64(bytes);
@@ -67,7 +68,7 @@ export async function exportBinaryFile(
     await Share.share({
       title: filename,
       url: saved.uri,
-      dialogTitle: '保存或分享 wahaw 备份文件',
+      dialogTitle,
     });
     return;
   }
