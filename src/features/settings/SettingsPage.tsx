@@ -620,17 +620,17 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
               {(
                 [
                   {
-                    id: 'light',
-                    name: '奶油浅色',
-                    desc: '暖奶油 · 牛油果绿',
-                    swatches: ['#FAF8F4', '#2F855A', '#F59E0B'],
-                  },
-                  {
                     id: 'sketch',
                     name: '紫韵手绘',
                     desc: '淡紫手账 · 钢笔描边',
                     swatches: ['#FAF7FC', '#7C5CBF', '#D47198'],
-                    tag: '推荐',
+                    tag: '默认',
+                  },
+                  {
+                    id: 'light',
+                    name: '奶油浅色',
+                    desc: '暖奶油 · 牛油果绿',
+                    swatches: ['#FAF8F4', '#2F855A', '#F59E0B'],
                   },
                   {
                     id: 'dark',

@@ -28,7 +28,7 @@ public class MainActivity extends BridgeActivity {
         // 软键盘弹出时自动收缩 WebView 可视高度并通知前端将输入框滚动至上方可见区
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
-            contentView.setBackgroundColor(Color.parseColor("#FAF8F4"));
+            contentView.setBackgroundColor(Color.parseColor("#FAF7FC"));
             ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
                 Insets bars = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
@@ -44,7 +44,7 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.requestApplyInsets(contentView);
         }
 
-        applySystemBarColors("#FAF8F4", "#FFFFFF", true);
+        applySystemBarColors("#FAF7FC", "#FAF7FC", true);
 
         // 禁用系统强制反色，并暴露主题状态栏同步接口
         if (getBridge() != null && getBridge().getWebView() != null) {

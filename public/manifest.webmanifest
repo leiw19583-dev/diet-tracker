@@ -4,8 +4,8 @@
   "description": "免费、离线优先、支持 AI 拍照估热量、懒人减脂餐定制与原创动漫伴侣养成的跨端减脂客户端",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#FAF8F4",
-  "theme_color": "#2F855A",
+  "background_color": "#FAF7FC",
+  "theme_color": "#7C5CBF",
   "icons": [
     {
       "src": "./icons/icon-192.png",

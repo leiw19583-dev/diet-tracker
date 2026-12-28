@@ -67,7 +67,7 @@ export const useAppStore = create<AppUIState>()(
     (set) => ({
       tab: 'today',
       selectedDate: todayStr(),
-      theme: 'system',
+      theme: 'sketch',
       weightRangeDays: 30,
       aiConfig: {
         provider: DEFAULT_PRESET.id,
