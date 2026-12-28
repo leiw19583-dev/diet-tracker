@@ -18,10 +18,12 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private boolean lastImeVisible = false;
     private int lastImeBottom = -1;
+    private ApkUpdater apkUpdater;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        apkUpdater = new ApkUpdater(this, () -> (getBridge() != null) ? getBridge().getWebView() : null);
 
         // Android 15 (API 35) 强制全面屏 Edge-to-Edge：
         // 通过 WindowInsets 监听同时处理状态栏/挖孔/手势条与软键盘 IME，
@@ -61,6 +63,39 @@ public class MainActivity extends BridgeActivity {
                 public void setSystemTheme(String bgHex, String navHex, boolean isLightBars) {
                     runOnUiThread(() -> applySystemBarColors(bgHex, navHex, isLightBars));
                 }
+
+                @JavascriptInterface
+                public String getAppVersion() {
+                    return apkUpdater != null ? apkUpdater.getInstalledVersionJson() : "{}";
+                }
+
+                @JavascriptInterface
+                public void startApkUpdate(String candidatesJson, String expectedSha256, long expectedSize) {
+                    if (apkUpdater != null) {
+                        apkUpdater.startDownloadAndInstall(candidatesJson, expectedSha256, expectedSize);
+                    }
+                }
+
+                @JavascriptInterface
+                public void cancelApkUpdate() {
+                    if (apkUpdater != null) {
+                        apkUpdater.cancelUpdate();
+                    }
+                }
+
+                @JavascriptInterface
+                public void retryPendingInstall() {
+                    if (apkUpdater != null) {
+                        apkUpdater.retryPendingInstall();
+                    }
+                }
+
+                @JavascriptInterface
+                public void openExternalUrl(String url) {
+                    if (apkUpdater != null) {
+                        apkUpdater.openExternalUrl(url);
+                    }
+                }
             }, "WahawNative");
         }
 
@@ -84,6 +119,14 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (apkUpdater != null) {
+            apkUpdater.onHostResume();
+        }
     }
 
     private void applySystemBarColors(String bgHex, String navHex, boolean isLightBars) {

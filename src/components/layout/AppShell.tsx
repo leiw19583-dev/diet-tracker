@@ -53,7 +53,9 @@ export function AppShell({
   profile: UserProfile;
   resolvedDark: boolean;
 }) {
-  const { tab, setTab, openSnap, theme, setTheme, toast, showToast } = useAppStore();
+  const { tab, setTab, openSnap, theme, setTheme, toast, showToast, updateCheckResult } =
+    useAppStore();
+  const hasNewVersion = updateCheckResult?.status === 'update-available';
 
   const toggleQuickTheme = () => {
     void hapticLight();
@@ -203,17 +205,26 @@ export function AppShell({
           {NAV_ITEMS.slice(2).map((item) => {
             const Icon = item.icon;
             const active = tab === item.id || (item.id === 'settings' && tab === 'foods');
+            const showUpdateDot = item.id === 'settings' && hasNewVersion;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
                 className={cn(
-                  'flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer',
+                  'relative flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer',
                   active ? 'text-avocado' : 'text-muted',
                 )}
               >
-                <Icon className={cn('h-5 w-5', active && 'stroke-[2.3]')} />
+                <span className="relative">
+                  <Icon className={cn('h-5 w-5', active && 'stroke-[2.3]')} />
+                  {showUpdateDot && (
+                    <span
+                      aria-label="有新版本"
+                      className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-egg-yolk ring-2 ring-surface"
+                    />
+                  )}
+                </span>
                 <span>{item.label}</span>
               </button>
             );

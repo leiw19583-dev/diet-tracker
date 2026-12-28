@@ -3,6 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'motion/react';
 import { getProfile } from './storage/db';
 import { defaultProfile } from './domain/nutrition/calculator';
+import {
+  checkForAppUpdate,
+  type NativeUpdateEvent,
+} from './domain/update/appUpdater';
 import { runTopBackHandler } from './platform/backStack';
 import { useAppStore } from './store/useAppStore';
 import { AppShell } from './components/layout/AppShell';
@@ -19,8 +23,14 @@ declare global {
   interface Window {
     __wahawHandleBack?: () => boolean;
     __wahawSetIme?: (visible: boolean, imeBottomPx?: number) => void;
+    __wahawUpdateEvent?: (ev: NativeUpdateEvent) => void;
     WahawNative?: {
       setSystemTheme?: (bgHex: string, navHex: string, isLightBars: boolean) => void;
+      getAppVersion?: () => string;
+      startApkUpdate?: (candidatesJson: string, expectedSha256: string, expectedSize: number) => void;
+      cancelApkUpdate?: () => void;
+      retryPendingInstall?: () => void;
+      openExternalUrl?: (url: string) => void;
     };
   }
 }
@@ -180,6 +190,31 @@ export function App() {
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       vv?.removeEventListener('resize', onViewportResize);
+    };
+  }, []);
+
+  // 启动后静默检查一次 GitHub 最新版本，有更新时在「我的 → 关于 wahaw」轻提醒（零弹窗打扰）
+  useEffect(() => {
+    if (import.meta.env.MODE === 'test') return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const state = useAppStore.getState();
+      if (state.updateCheckResult || state.updateChecking) return;
+      state.setUpdateCheckState({ checking: true });
+      try {
+        const res = await checkForAppUpdate({ channel: state.updateChannel });
+        if (!cancelled) {
+          useAppStore.getState().setUpdateCheckState({ checking: false, result: res });
+        }
+      } catch {
+        if (!cancelled) {
+          useAppStore.getState().setUpdateCheckState({ checking: false });
+        }
+      }
+    }, 2400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
 

@@ -15,7 +15,7 @@
 [![Stack](https://img.shields.io/badge/Stack-React%2019%20%2B%20Capacitor%207-7C5CBF)](#技术架构)
 [![Local-First](https://img.shields.io/badge/Data-100%25%20Local--First-F59E0B)](#隐私与数据来源说明)
 
-[下载最新 Android APK (v2.1.0)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [核心亮点](#为什么选择-wahaw) · [零基础保姆级教程](#1-分钟零费用保姆级上手指南新手必看) · [本地开发](#本地开发与打包)
+[下载最新 Android APK (v2.2.0)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [核心亮点](#为什么选择-wahaw) · [零基础保姆级教程](#1-分钟零费用保姆级上手指南新手必看) · [本地开发](#本地开发与打包)
 
 </div>
 
@@ -108,7 +108,8 @@ flowchart LR
 - **原生返回键逐层拦截 & 防误触**：通过 `OnBackPressedCallback` 与前端统一返回栈协同，边缘侧滑返回按 **弹窗 → 左侧伴侣抽屉 → 返回今日主屏** 逐层收起；仅今日主屏支持中段右滑 1:1 跟手拉出左侧 84% 伴侣抽屉；体重趋势图采用 `touch-pan-y` 方向判别，纵向滑动零卡顿。
 - 样式基于 Tailwind CSS 3.4 + RGB 通道 CSS 变量编译，零 `oklch()` / `@layer` / `color-mix()` 依赖，实测通吃 **Android 12（WebView 91）至 Android 15（WebView 157）**。
 
-### 5. 科学减脂算法与 Local-First 整包备份
+### 5. 应用内直连更新（多通道 + SHA-256 强制校验）与 Local-First 整包备份
+- **应用内一键检查与覆盖升级**（「我的 → 关于 wahaw」）：启动时静默检测 GitHub 最新版本，提供 **自动 / 国内加速 / GitHub 直连** 三通道切换（直连超时自动回退国内开源加速镜像），下载后 **强制校验 SHA-256 完整性** 再调起 Android 原生安装器，覆盖安装完整保留本地数据。
 - **EWMA 指数移动平均趋势线**（叠加经期水肿参考带）+ **MacroFactor 同源能量守恒动态 TDEE 反推** + **四维身材围度与腰臀比 WHR**。
 - 基于 **Dexie.js v4** 本地存储，支持 `.wahaw.zip`（含高清餐食原图、生理期护航记录与身材围度）完整导出导入，100% 无损兼容旧版 `wahaw v1.x` JSON 备份。
 
@@ -144,7 +145,7 @@ flowchart LR
 - **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4 · Motion (`motion/react`) · Lucide Icons
 - **数据与算法**：Dexie.js v4 (IndexedDB) · Zustand v5 · Zod · MiniSearch · fflate · `@zxing/browser` · Canvas 2D 离线海报渲染
 - **原生客户端**：Capacitor 7（Android 原生 `CapacitorHttp` / 相机 / 文件系统 / 触觉反馈 / 分享 / Android 15 IME 软键盘自动缩放与返回键拦截）
-- **工程与发版**：Vitest (37 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试与云端 APK 发版
+- **工程与发版**：Vitest (41 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试、生成 `wahaw-update.json` / `.sha256` 清单与云端 APK 发版
 
 ```text
 src/
@@ -156,10 +157,11 @@ src/
 │   ├── poster/        # 小红书 3:4 竖版手账打卡海报 Canvas 离线高清渲染引擎
 │   ├── recipes/       # 懒人减脂餐核算、免费 AI 厨神前置审核与剪贴板解析器
 │   ├── science/       # EWMA 体重平滑曲线 + 动态 TDEE 反推算法
+│   ├── update/        # 应用内版本检测、三通道回退镜像与 SHA-256 清单解析
 │   ├── vision/        # 双平台免费 VLM 路由容灾、前置可用性检测与 Grounding 核验
 │   └── wellness/      # 女生生理期智能护航状态机 + 四维身材围度与腰臀比 WHR
-├── features/          # 今日看板 / 懒人减脂餐 / 科学趋势 / 伴侣抽屉 / 拍照 / 海报 / 围度与周期 / 设置与小白教程
-├── platform/          # Android 原生 HTTP、相机、触觉反馈、文件分享与全局返回栈
+├── features/          # 今日看板 / 懒人减脂餐 / 科学趋势 / 伴侣抽屉 / 拍照 / 海报 / 围度与周期 / 设置、教程与更新
+├── platform/          # Android 原生 HTTP、相机、APK 更新安装器、触觉反馈、文件分享与全局返回栈
 └── storage/           # Dexie v4 本地数据库、.wahaw.zip 整包备份与 v1.x 无损迁移
 ```
 
@@ -195,7 +197,12 @@ npm run build
 
 ## 版本演进
 
-- **`v2.1.0`**（当前最新）：
+- **`v2.2.0`**（当前最新）：
+  - **应用内一键检查更新与无缝升级**（「我的 → 关于 wahaw」）：启动静默检查 GitHub 最新版本并在底部栏/关于入口轻提醒「有新版本」；
+  - 支持 **自动 / 国内加速 / GitHub 直连** 三通道切换（优先 GitHub 直连，超时自动回退国内开源加速镜像）；
+  - 原生 Android 端实现断点防错流式下载、**安装前强制 SHA-256 完整性校验**、`REQUEST_INSTALL_PACKAGES` 权限自动续装及系统安装器一键覆盖升级（同时支持「浏览器打开」兜底）；
+  - GitHub Release 自动附带 `wahaw-update.json` 与 `wahaw-android.apk.sha256` 清单，并支持配置固定 Release Keystore 签名实现长期无损覆盖更新。
+- **`v2.1.0`**：
   - **默认「紫韵手绘」淡紫手账主题**（Web / Android 开屏、状态栏与手账海报全端统一）；
   - AI 供应商精简为 **智谱开放平台 + 硅基流动 SiliconFlow** 两家国内直连免费平台，新增应用内 **「零基础保姆级 API Key 图文教程」** 独立弹窗（含手机端实名菜单、新建按钮与左滑避坑红框示意 + FAQ）；
   - **减脂餐 AI 厨神** 接入前置 API Key / 模型可用性审核，无可用 Key 自动跳转配置页；

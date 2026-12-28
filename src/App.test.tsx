@@ -125,6 +125,42 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     fireEvent.click(screen.getByRole('button', { name: /零基础保姆级图文教程/i }));
     expect(await screen.findByText('零基础保姆级 API Key 图文教程')).toBeInTheDocument();
     expect(screen.getByText(/避坑必看！表格向左滑再点「复制」/)).toBeInTheDocument();
+    act(() => {
+      window.__wahawHandleBack?.();
+    });
+
+    // 验证「关于 wahaw」入口显示「有新版本」且点开后展示完整更新卡片与三通道切换
+    act(() => {
+      useAppStore.getState().setUpdateCheckState({
+        checking: false,
+        result: {
+          status: 'update-available',
+          currentVersion: '2.2.0',
+          checkedAt: Date.now(),
+          latest: {
+            version: '2.3.0',
+            tag: 'v2.3.0',
+            publishedAt: '2026-12-29T00:00:00Z',
+            apkName: 'wahaw-android.apk',
+            apkSize: 7_550_000,
+            sha256: 'a'.repeat(64),
+            downloadUrl: 'https://github.com/leiw19583-dev/wahaw/releases/download/v2.3.0/wahaw-android.apk',
+            releaseUrl: 'https://github.com/leiw19583-dev/wahaw/releases/tag/v2.3.0',
+            notes: '直接覆盖安装即可保留全部本地数据。',
+            checkedChannelLabel: 'GitHub 直连',
+          },
+        },
+      });
+    });
+
+    expect(await screen.findByText('有新版本')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /关于 wahaw/i }));
+    expect(await screen.findByText('发现新版本 v2.3.0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /下载并安装/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /浏览器打开/i })).toBeInTheDocument();
+    expect(screen.getByText(/安装前强制校验 SHA-256 完整性/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '国内加速' }));
+    expect(useAppStore.getState().updateChannel).toBe('cn-mirror');
   });
 
   it('首次打开显示欢迎引导，点击载入演示数据后正常进入今日看板', async () => {

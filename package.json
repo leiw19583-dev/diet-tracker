@@ -1,7 +1,7 @@
 {
   "name": "wahaw",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "description": "wahaw — 免费、离线优先、支持 AI 拍照估热量、懒人减脂餐定制与原创动漫伴侣养成的跨端减脂客户端",
   "scripts": {

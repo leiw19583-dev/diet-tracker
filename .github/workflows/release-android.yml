@@ -46,22 +46,72 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Build Android APK
+      - name: Build Android APK & Generate SHA-256 Update Manifest
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          WAHAW_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          WAHAW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          WAHAW_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
           mkdir -p ../release-out
-          cp app/build/outputs/apk/debug/app-debug.apk ../release-out/wahaw-android.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$WAHAW_KEYSTORE_PASS" ] && [ -n "$WAHAW_KEY_ALIAS" ] && [ -n "$WAHAW_KEY_PASS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/wahaw-release.jks
+            export WAHAW_KEYSTORE_PATH="/tmp/wahaw-release.jks"
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../release-out/wahaw-android.apk
+            rm -f /tmp/wahaw-release.jks
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../release-out/wahaw-android.apk
+          fi
 
-      - name: Upload APK artifact
+          cd ../release-out
+          SHA256=$(sha256sum wahaw-android.apk | awk '{print $1}')
+          SIZE=$(stat -c%s wahaw-android.apk)
+          echo "$SHA256  wahaw-android.apk" > wahaw-android.apk.sha256
+
+          TAG_NAME="${GITHUB_REF_NAME:-v$(node -p "require('../package.json').version")}"
+          VERSION=$(node -p "require('../package.json').version")
+          VERSION_CODE=$(grep -oE 'versionCode [0-9]+' ../android/app/build.gradle | head -n1 | awk '{print $2}')
+          TAG_NOTES=$(git tag -l --format='%(contents)' "$TAG_NAME" 2>/dev/null || true)
+
+          export TAG_NAME VERSION VERSION_CODE SHA256 SIZE TAG_NOTES
+          node -e '
+            const fs = require("fs");
+            const repo = process.env.GITHUB_REPOSITORY || "leiw19583-dev/wahaw";
+            const tag = process.env.TAG_NAME;
+            const manifest = {
+              version: process.env.VERSION,
+              versionCode: Number(process.env.VERSION_CODE || 0),
+              tag,
+              publishedAt: new Date().toISOString(),
+              apkName: "wahaw-android.apk",
+              apkSize: Number(process.env.SIZE || 0),
+              sha256: process.env.SHA256,
+              downloadUrl: `https://github.com/${repo}/releases/download/${tag}/wahaw-android.apk`,
+              releaseUrl: `https://github.com/${repo}/releases/tag/${tag}`,
+              notes: (process.env.TAG_NOTES || "").trim() || "直接覆盖安装即可，本地饮食记录、体重、围度、生理期记录与 API Key 都会完整保留。"
+            };
+            fs.writeFileSync("wahaw-update.json", JSON.stringify(manifest, null, 2));
+          '
+          cat wahaw-update.json
+
+      - name: Upload APK & update manifest artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wahaw-android-apk
-          path: release-out/wahaw-android.apk
+          path: |
+            release-out/wahaw-android.apk
+            release-out/wahaw-android.apk.sha256
+            release-out/wahaw-update.json
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: release-out/wahaw-android.apk
+          files: |
+            release-out/wahaw-android.apk
+            release-out/wahaw-android.apk.sha256
+            release-out/wahaw-update.json

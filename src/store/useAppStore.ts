@@ -8,6 +8,7 @@ import type {
   ThemeMode,
 } from '../domain/types';
 import { AI_PROVIDER_PRESETS, normalizeAiProviderConfig } from '../domain/vision/providers';
+import type { UpdateChannel, UpdateCheckResult } from '../domain/update/appUpdater';
 import { todayStr } from '../domain/nutrition/dateUtils';
 
 export type NavTab = 'today' | 'recipes' | 'trends' | 'foods' | 'settings';
@@ -31,6 +32,9 @@ interface AppUIState {
   snapDefaultMeal: MealKey;
   snapInitialMode: 'camera' | 'barcode' | 'search';
   settingsFocusTarget: 'ai' | null;
+  updateChannel: UpdateChannel;
+  updateCheckResult: UpdateCheckResult | null;
+  updateChecking: boolean;
   toast: ToastItem | null;
 
   setTab: (tab: NavTab) => void;
@@ -47,6 +51,8 @@ interface AppUIState {
   closeSnap: () => void;
   openAiSettings: () => void;
   clearSettingsFocusTarget: () => void;
+  setUpdateChannel: (channel: UpdateChannel) => void;
+  setUpdateCheckState: (patch: { checking?: boolean; result?: UpdateCheckResult | null }) => void;
   showToast: (message: string, tone?: ToastItem['tone']) => void;
   clearToast: () => void;
 }
@@ -89,6 +95,9 @@ export const useAppStore = create<AppUIState>()(
       snapDefaultMeal: defaultMealByHour(),
       snapInitialMode: 'camera',
       settingsFocusTarget: null,
+      updateChannel: 'auto',
+      updateCheckResult: null,
+      updateChecking: false,
       toast: null,
 
       setTab: (tab) => set({ tab }),
@@ -167,6 +176,13 @@ export const useAppStore = create<AppUIState>()(
           settingsFocusTarget: 'ai',
         }),
       clearSettingsFocusTarget: () => set({ settingsFocusTarget: null }),
+      setUpdateChannel: (updateChannel) => set({ updateChannel }),
+      setUpdateCheckState: (patch) =>
+        set((state) => ({
+          updateChecking: patch.checking !== undefined ? patch.checking : state.updateChecking,
+          updateCheckResult:
+            patch.result !== undefined ? patch.result : state.updateCheckResult,
+        })),
       showToast: (message, tone = 'default') => {
         const id = ++toastSeq;
         set({ toast: { id, message, tone } });
@@ -184,6 +200,7 @@ export const useAppStore = create<AppUIState>()(
         aiConfig: state.aiConfig,
         apiKeysByProvider: state.apiKeysByProvider,
         companion: state.companion,
+        updateChannel: state.updateChannel,
       }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<AppUIState>;

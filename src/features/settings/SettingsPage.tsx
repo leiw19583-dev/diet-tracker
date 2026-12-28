@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Info,
   Loader2,
   Palette,
   Shield,
@@ -45,6 +46,8 @@ import { useAppStore } from '../../store/useAppStore';
 import { EggMascot } from '../../components/mascot/EggMascot';
 import { Badge, Button, Card, SegmentedControl, cn } from '../../components/ui/Primitives';
 import { ApiKeyGuideSheet, BeginnerGuideTriggerButton } from './ApiKeyGuideSheet';
+import { AboutUpdateSheet } from './AboutUpdateSheet';
+import { getInstalledAppVersion } from '../../domain/update/appUpdater';
 
 export function SettingsPage({ profile }: { profile: UserProfile }) {
   const {
@@ -56,8 +59,12 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
     setTab,
     settingsFocusTarget,
     clearSettingsFocusTarget,
+    updateCheckResult,
     showToast,
   } = useAppStore();
+
+  const installedVersion = getInstalledAppVersion().versionName;
+  const hasNewVersion = updateCheckResult?.status === 'update-available';
 
   const [form, setForm] = useState<UserProfile>(profile);
   const [ageText, setAgeText] = useState(String(profile.age));
@@ -71,6 +78,7 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [highlightAi, setHighlightAi] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const aiSectionRef = useRef<HTMLDivElement | null>(null);
@@ -813,8 +821,45 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
               拍照估热量与食物交换份（T/CNSS 020-2023）结果均为近似参考，连锁店官方条目保留采集来源与日期，实际热量受烹调油量影响，建议结合微调滑块使用。
             </p>
           </Card>
+
+          {/* 关于 wahaw 与应用内检查更新入口（自动标记「有新版本」） */}
+          <Card className="p-4">
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="flex w-full items-center justify-between gap-3 text-left cursor-pointer group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-avocado-soft text-avocado">
+                  <Info className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-ink">关于 wahaw</div>
+                  <div className="text-[11px] text-muted truncate">
+                    检查更新 · 切换下载通道 · SHA-256 完整性校验
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={cn(
+                    'text-xs font-extrabold whitespace-nowrap',
+                    hasNewVersion
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'num-display text-muted',
+                  )}
+                >
+                  {hasNewVersion ? '有新版本' : `v${installedVersion}`}
+                </span>
+                <ChevronRight className="h-4 w-4 text-muted group-hover:text-ink transition" />
+              </div>
+            </button>
+          </Card>
         </div>
       </div>
+
+      {/* 关于 wahaw 与应用内检查更新弹窗 */}
+      <AboutUpdateSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
 
       {/* 零基础保姆级 API Key 图文教程文档弹窗 */}
       <ApiKeyGuideSheet
