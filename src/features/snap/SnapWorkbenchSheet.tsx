@@ -639,75 +639,76 @@ export function SnapWorkbenchSheet() {
                         : 'border-amber-500/35 bg-egg-yolk-soft/65',
                   )}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0">
-                      {modelCheck.status === 'checking' && (
-                        <Loader2 className="h-4 w-4 shrink-0 mt-0.5 animate-spin text-avocado" />
-                      )}
-                      {modelCheck.status === 'available' && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-avocado" />
-                      )}
-                      {modelCheck.status === 'unavailable' && (
-                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex items-center flex-wrap gap-1.5 font-extrabold text-ink">
-                          <span>
-                            {modelCheck.status === 'checking'
-                              ? '正在检测可用 AI 视觉模型…'
-                              : modelCheck.status === 'available'
-                                ? 'AI 视觉模型已就绪'
-                                : '未检测到可用的 AI 视觉模型'}
-                          </span>
-                          {modelCheck.status === 'available' && modelCheck.summary.isFree && (
-                            <Badge tone="avocado" className="py-0 px-1.5 text-[10px]">
-                              免费
-                            </Badge>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 font-extrabold text-ink">
+                        {modelCheck.status === 'checking' && (
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-avocado" />
+                        )}
+                        {modelCheck.status === 'available' && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-avocado" />
+                        )}
+                        {modelCheck.status === 'unavailable' && (
+                          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                        )}
+                        <span className="truncate">
+                          {modelCheck.status === 'checking'
+                            ? '正在检测可用 AI 视觉模型…'
+                            : modelCheck.status === 'available'
+                              ? 'AI 视觉模型已就绪'
+                              : '未检测到可用的 AI 视觉模型'}
+                        </span>
+                        {modelCheck.status === 'available' && modelCheck.summary.isFree && (
+                          <Badge tone="avocado" className="py-0 px-1.5 text-[10px] shrink-0">
+                            免费
+                          </Badge>
+                        )}
+                        {modelCheck.status === 'available' &&
+                          typeof modelCheck.latencyMs === 'number' &&
+                          modelCheck.latencyMs > 0 && (
+                            <span className="num-display text-[10px] font-semibold text-muted shrink-0">
+                              {modelCheck.latencyMs}ms
+                            </span>
                           )}
-                          {modelCheck.status === 'available' &&
-                            typeof modelCheck.latencyMs === 'number' &&
-                            modelCheck.latencyMs > 0 && (
-                              <span className="num-display text-[10px] font-semibold text-muted">
-                                {modelCheck.latencyMs}ms
-                              </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void runModelAvailabilityCheck(true)}
+                          disabled={modelCheck.status === 'checking'}
+                          aria-label="重新检测 AI 模型"
+                          className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink border border-border hover:border-avocado transition cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={cn(
+                              'h-3 w-3',
+                              modelCheck.status === 'checking' && 'animate-spin',
                             )}
-                        </div>
-                        <div className="mt-0.5 font-mono text-[11px] font-semibold text-ink/90 break-all">
-                          当前模型：{modelCheck.summary.displayName}
-                        </div>
-                        {modelCheck.status === 'unavailable' && modelCheck.reason && (
-                          <p className="mt-1 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-                            {modelCheck.reason}
-                          </p>
+                          />
+                          重测
+                        </button>
+                        {modelCheck.status !== 'unavailable' && (
+                          <button
+                            type="button"
+                            onClick={() => openAiSettings()}
+                            className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-avocado border border-border hover:border-avocado transition cursor-pointer"
+                          >
+                            <Settings2 className="h-3 w-3" />
+                            切换
+                          </button>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void runModelAvailabilityCheck(true)}
-                        disabled={modelCheck.status === 'checking'}
-                        aria-label="重新检测 AI 模型"
-                        className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink border border-border hover:border-avocado transition cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw
-                          className={cn(
-                            'h-3 w-3',
-                            modelCheck.status === 'checking' && 'animate-spin',
-                          )}
-                        />
-                        重测
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openAiSettings()}
-                        className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-avocado border border-border hover:border-avocado transition cursor-pointer"
-                      >
-                        <Settings2 className="h-3 w-3" />
-                        配置
-                      </button>
+                    <div className="pl-5.5 font-mono text-[11px] font-semibold text-ink/90 break-all">
+                      当前模型：{modelCheck.summary.displayName}
                     </div>
+                    {modelCheck.status === 'unavailable' && modelCheck.reason && (
+                      <p className="pl-5.5 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                        {modelCheck.reason}
+                      </p>
+                    )}
                   </div>
 
                   {modelCheck.status === 'unavailable' && (
