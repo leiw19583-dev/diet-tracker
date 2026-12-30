@@ -13,3 +13,4 @@ android/.gradle/
 android/local.properties
 playwright-report/
 test-results/
+marketing/

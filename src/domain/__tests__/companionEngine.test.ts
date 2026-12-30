@@ -134,4 +134,42 @@ describe('伴侣养成引擎（双模式成长 / 软惩罚 / 运动赎罪翻盘�
     expect(snap.completedQuestCount).toBe(4);
     expect(snap.visualState).toBe('evolved');
   });
+
+  it('经期暖护缓冲会同步放宽伴侣热量上限，避免卡片提示放宽而伴侣却触发超标惩罚', () => {
+    const meals = [makeMeal('2026-12-03', 1620, 90)];
+    const cycleSettings = {
+      enabled: true,
+      cycleLength: 28,
+      periodLength: 5,
+      periodStarts: ['2026-12-01'],
+    };
+
+    // 无经期护航：1620 > 1500 * 1.05 (1575) -> 触发铁血超标圆球
+    const withoutCycle = buildCompanionSnapshot({
+      config: { ...BASE_CONFIG, mode: 'strict' },
+      selectedDate: '2026-12-03',
+      goals: DEMO_GOALS,
+      waterGoalMl: 2000,
+      allMeals: meals,
+      allDayExtras: [],
+      allWeights: [],
+    });
+    expect(withoutCycle.penaltyActive).toBe(true);
+    expect(withoutCycle.visualState).toBe('chubby');
+
+    // 开启经期护航：经期 +100 缓冲后有效预算 1600，触发阈值 1680 -> 不再误判超标
+    const withCycle = buildCompanionSnapshot({
+      config: { ...BASE_CONFIG, mode: 'strict' },
+      selectedDate: '2026-12-03',
+      goals: DEMO_GOALS,
+      waterGoalMl: 2000,
+      allMeals: meals,
+      allDayExtras: [],
+      allWeights: [],
+      cycleSettings,
+    });
+    expect(withCycle.budgetLimitKcal).toBe(1600);
+    expect(withCycle.penaltyActive).toBe(false);
+    expect(withCycle.visualState).not.toBe('chubby');
+  });
 });

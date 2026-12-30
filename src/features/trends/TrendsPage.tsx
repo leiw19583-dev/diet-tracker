@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Activity, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { UserProfile } from '../../domain/types';
-import { bmiLabel, calcBmi, calcGoals, round1, safeNum } from '../../domain/nutrition/calculator';
+import { bmiLabel, calcBmi, calcGoals, round1, safeNum, sanitizeNumericDraft } from '../../domain/nutrition/calculator';
 import { addDays, formatDateCN, todayStr, weekdayCN } from '../../domain/nutrition/dateUtils';
 import {
   computeEwmaWeights,
@@ -97,8 +97,8 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
 
   const handleSaveWeight = async () => {
     const kg = safeNum(kgInput, 0);
-    if (kg < 30 || kg > 300) {
-      showToast('请输入 30–300 公斤之间的体重', 'error');
+    if (kg < 25 || kg > 300) {
+      showToast('请输入 25–300 公斤之间的体重', 'error');
       return;
     }
     if (dateInput > today) {
@@ -349,16 +349,17 @@ export function TrendsPage({ profile }: { profile: UserProfile }) {
               className="mt-1 w-full bg-transparent text-sm font-bold text-ink outline-none"
             />
           </label>
-          <label className="block rounded-2xl bg-surface-subtle px-4 py-3">
+          <label className="block rounded-2xl bg-surface-subtle px-4 py-3 border border-transparent focus-within:border-avocado transition">
             <span className="text-xs font-semibold text-muted">体重（公斤）</span>
             <input
-              type="number"
-              step="0.1"
-              min={30}
-              max={300}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="60.0"
+              aria-label="体重（公斤）"
               value={kgInput}
-              onChange={(e) => setKgInput(e.target.value)}
-              className="num-display mt-1 w-full bg-transparent text-3xl font-extrabold text-ink outline-none"
+              onChange={(e) => setKgInput(sanitizeNumericDraft(e.target.value, true))}
+              className="num-display mt-1 w-full bg-transparent text-3xl font-extrabold text-ink outline-none placeholder:text-muted/45"
             />
           </label>
         </div>

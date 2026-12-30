@@ -10,10 +10,19 @@ import {
   Settings2,
   Wand2,
 } from 'lucide-react';
-import { MEALS, type MealKey, type VisionThinkingMode } from '../../domain/types';
+import { MEALS, type MealKey, type MealPreset, type VisionThinkingMode } from '../../domain/types';
 import { useAppStore } from '../../store/useAppStore';
-import { addMealEntry, db, mergeAllFoods, savePhoto } from '../../storage/db';
+import {
+  addMealEntry,
+  db,
+  deleteMealPreset,
+  getMealPresets,
+  incrementMealPresetUsage,
+  mergeAllFoods,
+  savePhoto,
+} from '../../storage/db';
 import { newId, round1 } from '../../domain/nutrition/calculator';
+import { expandMealPresetToEntries } from '../../domain/nutrition/mealPresets';
 import { preparePhotoFromSource, type PreparedPhoto } from '../../domain/vision/imagePrep';
 import {
   AI_PROVIDER_PRESETS,
@@ -184,6 +193,7 @@ export function SnapWorkbenchSheet() {
   const customFoods = useLiveQuery(() => db.customFoods.toArray(), [], []);
   const foodEdits = useLiveQuery(() => db.foodEdits.toArray(), [], []);
   const usageRows = useLiveQuery(() => db.foodUsage.toArray(), [], []);
+  const mealPresets = useLiveQuery(() => getMealPresets(), [], [] as MealPreset[]);
 
   const allFoods = useMemo(() => mergeAllFoods(customFoods, foodEdits), [customFoods, foodEdits]);
   const usageMap = useMemo(
@@ -536,6 +546,25 @@ export function SnapWorkbenchSheet() {
     const mealName = MEALS.find((m) => m.key === meal)?.name ?? '今日';
     showToast(`已添加到${mealName} · ${Math.round(payload.kcal)} 大卡`, 'success');
     closeSnap();
+  };
+
+  const handleApplyPreset = async (preset: MealPreset) => {
+    const entries = expandMealPresetToEntries(preset, selectedDate, meal);
+    for (const entry of entries) {
+      await addMealEntry(entry);
+    }
+    await incrementMealPresetUsage(preset.id);
+    const mealName = MEALS.find((m) => m.key === meal)?.name ?? '今日';
+    showToast(
+      `已一键记入「${preset.name}」到${mealName}（${Math.round(preset.totalKcal)} 大卡）`,
+      'success',
+    );
+    closeSnap();
+  };
+
+  const handleDeletePreset = async (id: string) => {
+    await deleteMealPreset(id);
+    showToast('已删除该常吃套餐');
   };
 
   return (
@@ -974,12 +1003,15 @@ export function SnapWorkbenchSheet() {
           />
         )}
 
-        {/* 模式 3：搜食物 / 连锁库 / 规则推算 */}
+        {/* 模式 3：搜食物 / 连锁库 / 规则推算 / 常吃套餐 */}
         {mode === 'search' && (
           <FoodSearchPanel
             allFoods={allFoods}
             usageMap={usageMap}
+            presets={mealPresets}
             onConfirm={handleDirectConfirm}
+            onApplyPreset={(p) => void handleApplyPreset(p)}
+            onDeletePreset={(id) => void handleDeletePreset(id)}
           />
         )}
       </div>

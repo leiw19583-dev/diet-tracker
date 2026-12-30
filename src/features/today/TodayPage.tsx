@@ -1,17 +1,40 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, Share2, Sparkles } from 'lucide-react';
-import { MEALS, type MealEntry, type MealKey, type PhotoRecord, type UserProfile } from '../../domain/types';
 import {
+  MEALS,
+  type MealEntry,
+  type MealKey,
+  type MealPreset,
+  type PhotoRecord,
+  type UserProfile,
+} from '../../domain/types';
+import {
+  applyCycleCalorieBuffer,
   calcGoals,
   newId,
   safeNum,
   sanitizeNumericDraft,
   sumNutrients,
 } from '../../domain/nutrition/calculator';
+import {
+  buildMealPresetFromEntries,
+  expandMealPresetToEntries,
+} from '../../domain/nutrition/mealPresets';
 import { addDays } from '../../domain/nutrition/dateUtils';
-import { addMealEntry, db, getCycleSettings, logWeight, upsertDayExtra } from '../../storage/db';
-import { defaultCycleSettings } from '../../domain/wellness/cycleEngine';
+import {
+  addMealEntry,
+  db,
+  getCycleSettings,
+  getFastingState,
+  getMealPresets,
+  incrementMealPresetUsage,
+  logWeight,
+  saveMealPreset,
+  upsertDayExtra,
+} from '../../storage/db';
+import { analyzeCycleOnDate, defaultCycleSettings } from '../../domain/wellness/cycleEngine';
+import { defaultFastingState } from '../../domain/wellness/fastingEngine';
 import { useAppStore } from '../../store/useAppStore';
 import { hapticLight } from '../../platform/adapter';
 import { Button, ModalSheet, PhotoLightbox } from '../../components/ui/Primitives';
@@ -21,6 +44,7 @@ import { QuickVitalsStrip } from './QuickVitalsStrip';
 import { MealTimelineCard } from './MealTimelineCard';
 import { EntryDetailSheet } from './EntryDetailSheet';
 import { CycleCareCard } from '../wellness/CycleCareCard';
+import { FastingCard } from '../wellness/FastingCard';
 import { CheckinPosterModal } from '../poster/CheckinPosterModal';
 
 export function TodayPage({
@@ -72,6 +96,8 @@ export function TodayPage({
     [profile.sex],
     defaultCycleSettings(profile.sex),
   );
+  const fastingState = useLiveQuery(() => getFastingState(), [], defaultFastingState());
+  const mealPresets = useLiveQuery(() => getMealPresets(), [], [] as MealPreset[]);
 
   const [editingEntry, setEditingEntry] = useState<MealEntry | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; caption: string } | null>(null);
@@ -80,8 +106,19 @@ export function TodayPage({
   const [weightOpen, setWeightOpen] = useState(false);
   const [weightVal, setWeightVal] = useState(String(profile.weight));
   const [posterOpen, setPosterOpen] = useState(false);
+  const [presetMealDraft, setPresetMealDraft] = useState<MealKey | null>(null);
+  const [presetNameInput, setPresetNameInput] = useState('');
 
-  const goals = useMemo(() => calcGoals(profile), [profile]);
+  const baseGoals = useMemo(() => calcGoals(profile), [profile]);
+  const cycleInsight = useMemo(
+    () => analyzeCycleOnDate(cycleSettings, selectedDate),
+    [cycleSettings, selectedDate],
+  );
+  const cycleBufferKcal = cycleInsight?.hasRecord ? cycleInsight.extraKcalBuffer : 0;
+  const goals = useMemo(
+    () => applyCycleCalorieBuffer(baseGoals, cycleBufferKcal),
+    [baseGoals, cycleBufferKcal],
+  );
   const totals = useMemo(() => sumNutrients(dayMeals), [dayMeals]);
 
   const { latestWeight, prevWeight } = useMemo(() => {
@@ -158,13 +195,53 @@ export function TodayPage({
 
   const saveWeight = async () => {
     const kg = safeNum(weightVal, 0);
-    if (kg < 30 || kg > 300) {
-      showToast('体重需在 30–300 公斤之间', 'error');
+    if (kg < 25 || kg > 300) {
+      showToast('体重需在 25–300 公斤之间', 'error');
       return;
     }
     await logWeight(selectedDate, kg);
     setWeightOpen(false);
     showToast(`已记录 ${kg.toFixed(1)} 公斤`, 'success');
+  };
+
+  const openSavePresetModal = (meal: MealKey) => {
+    const list = mealsByKey[meal];
+    if (!list.length) return;
+    const mealLabel = MEALS.find((m) => m.key === meal)?.name ?? '餐食';
+    const defaultName =
+      list.length === 1
+        ? list[0].name
+        : `${mealLabel}常吃（${list[0].name}等${list.length}项）`;
+    setPresetNameInput(defaultName.slice(0, 32));
+    setPresetMealDraft(meal);
+  };
+
+  const confirmSavePreset = async () => {
+    if (!presetMealDraft) return;
+    const list = mealsByKey[presetMealDraft];
+    if (!list.length) {
+      setPresetMealDraft(null);
+      return;
+    }
+    const cleanName = presetNameInput.trim();
+    if (!cleanName) {
+      showToast('请给这套常吃套餐起个名字', 'error');
+      return;
+    }
+    const preset = buildMealPresetFromEntries(cleanName, list, presetMealDraft);
+    await saveMealPreset(preset);
+    setPresetMealDraft(null);
+    showToast(`已存为常吃套餐「${preset.name}」，下次 1 秒复记！`, 'success');
+  };
+
+  const handleApplyPresetToMeal = async (preset: MealPreset, meal: MealKey) => {
+    const entries = expandMealPresetToEntries(preset, selectedDate, meal);
+    for (const entry of entries) {
+      await addMealEntry(entry);
+    }
+    await incrementMealPresetUsage(preset.id);
+    const mealLabel = MEALS.find((m) => m.key === meal)?.name ?? '本餐';
+    showToast(`已一键记入「${preset.name}」到${mealLabel}`, 'success');
   };
 
   return (
@@ -184,6 +261,7 @@ export function TodayPage({
             totals={totals}
             burned={dayExtra?.burned ?? 0}
             goals={goals}
+            cycleBufferKcal={cycleBufferKcal}
             onEditBurned={openBurnedModal}
           />
 
@@ -202,6 +280,12 @@ export function TodayPage({
             profile={profile}
             selectedDate={selectedDate}
             settings={cycleSettings}
+          />
+
+          {/* 16+8 轻断食手账计时器（与经期护航智能联动） */}
+          <FastingCard
+            state={fastingState}
+            isPeriodDay={Boolean(cycleInsight?.isPeriodDay)}
           />
 
           {/* 快捷拍照横幅卡片 */}
@@ -250,21 +334,29 @@ export function TodayPage({
             </button>
           </div>
 
-          {MEALS.map((meta) => (
-            <MealTimelineCard
-              key={meta.key}
-              meta={meta}
-              budget={goals.calorieGoal}
-              items={mealsByKey[meta.key]}
-              photoMap={photoMap}
-              yesterdayCount={yesterdayByKey[meta.key].length}
-              onAddSearch={(meal) => openSnap(meal, 'search')}
-              onAddSnap={(meal) => openSnap(meal, 'camera')}
-              onCopyYesterday={handleCopyYesterday}
-              onEditEntry={setEditingEntry}
-              onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
-            />
-          ))}
+          {MEALS.map((meta) => {
+            const matchedPresets = mealPresets.filter(
+              (p) => !p.defaultMeal || p.defaultMeal === meta.key,
+            );
+            return (
+              <MealTimelineCard
+                key={meta.key}
+                meta={meta}
+                budget={goals.calorieGoal}
+                items={mealsByKey[meta.key]}
+                photoMap={photoMap}
+                yesterdayCount={yesterdayByKey[meta.key].length}
+                quickPresets={matchedPresets}
+                onAddSearch={(meal) => openSnap(meal, 'search')}
+                onAddSnap={(meal) => openSnap(meal, 'camera')}
+                onCopyYesterday={handleCopyYesterday}
+                onSaveAsPreset={openSavePresetModal}
+                onApplyPreset={(preset, meal) => void handleApplyPresetToMeal(preset, meal)}
+                onEditEntry={setEditingEntry}
+                onPreviewPhoto={(src, caption) => setLightbox({ src, caption })}
+              />
+            );
+          })}
         </div>
       </div>
 
@@ -343,7 +435,7 @@ export function TodayPage({
                 key={delta}
                 type="button"
                 onClick={() =>
-                  setWeightVal(String(Math.max(30, +(safeNum(weightVal, 60) + delta).toFixed(1))))
+                  setWeightVal(String(Math.max(25, +(safeNum(weightVal, 60) + delta).toFixed(1))))
                 }
                 className="rounded-xl bg-surface-subtle py-2 text-xs font-bold text-ink hover:bg-border/70 cursor-pointer"
               >
@@ -352,6 +444,50 @@ export function TodayPage({
             ))}
           </div>
         </div>
+      </ModalSheet>
+
+      {/* 存为常吃套餐弹窗 */}
+      <ModalSheet
+        open={presetMealDraft !== null}
+        onClose={() => setPresetMealDraft(null)}
+        title="存为我的常吃套餐"
+        subtitle="以后在餐次卡片或「搜食物」顶部，1 秒整套复记"
+        maxWidthClass="md:max-w-sm"
+        footer={
+          <Button size="lg" onClick={() => void confirmSavePreset()}>
+            保存常吃套餐
+          </Button>
+        }
+      >
+        {presetMealDraft && (
+          <div className="space-y-3">
+            <label className="block rounded-2xl bg-surface-subtle px-4 py-3 border border-transparent focus-within:border-avocado transition">
+              <span className="text-xs font-semibold text-muted">套餐名称</span>
+              <input
+                type="text"
+                maxLength={40}
+                value={presetNameInput}
+                onChange={(e) => setPresetNameInput(e.target.value)}
+                placeholder="例如：美式 + 全麦吐司 + 俩鸡蛋"
+                className="mt-1 w-full bg-transparent text-base font-bold text-ink outline-none"
+              />
+            </label>
+            <div className="rounded-2xl bg-surface-subtle/60 px-3.5 py-2.5 space-y-1 text-xs text-muted">
+              <div className="font-semibold text-ink">
+                包含以下 {mealsByKey[presetMealDraft].length} 项（共{' '}
+                {Math.round(sumNutrients(mealsByKey[presetMealDraft]).kcal)} 大卡）：
+              </div>
+              {mealsByKey[presetMealDraft].map((it) => (
+                <div key={it.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    · {it.name} ({it.grams}g)
+                  </span>
+                  <span className="num-display shrink-0">{Math.round(it.kcal)} 大卡</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </ModalSheet>
 
       {/* 小红书 3:4 手账风打卡海报生成器 */}

@@ -18,6 +18,7 @@ export const MEAL_KEYS: readonly MealKey[] = ['breakfast', 'lunch', 'dinner', 's
 
 export type Sex = 'male' | 'female';
 export type GoalType = 'lose' | 'maintain' | 'gain';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active';
 export type ThemeMode = 'system' | 'light' | 'dark' | 'sketch';
 
 export interface FoodUnit {
@@ -142,6 +143,8 @@ export interface UserProfile {
   weight: number;
   targetWeight: number;
   goalType: GoalType;
+  /** 日常活动量档位（缺省按 light=1.375 兼容旧数据） */
+  activityLevel?: ActivityLevel;
   calorieGoal: number; // 0 = 自动计算
   macroGoals: MacroGoals; // 0 = 自动计算
   waterGoalMl: number;
@@ -255,6 +258,48 @@ export interface BodyMeasurementLog {
   note?: string;
 }
 
+export interface MealPresetItem {
+  name: string;
+  foodId: string | null;
+  grams: number;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+}
+
+export interface MealPreset {
+  id: string;
+  name: string;
+  defaultMeal?: MealKey;
+  items: MealPresetItem[];
+  totalKcal: number;
+  totalP: number;
+  totalC: number;
+  totalF: number;
+  useCount: number;
+  createdAt: number;
+}
+
+export type FastingPlanId = '12_12' | '14_10' | '16_8' | '18_6';
+
+export interface FastingSessionRecord {
+  id: string;
+  planId: FastingPlanId;
+  targetHours: number;
+  startTime: number;
+  endTime: number;
+  actualHours: number;
+  completed: boolean;
+}
+
+export interface FastingState {
+  enabled: boolean;
+  planId: FastingPlanId;
+  activeStartTime: number | null;
+  history: FastingSessionRecord[];
+}
+
 export interface V2BackupPayload {
   schemaVersion: 2;
   exportedAt: string;
@@ -269,4 +314,7 @@ export interface V2BackupPayload {
   photoIds?: string[];
   cycleSettings?: CycleSettings;
   bodyMeasurements?: BodyMeasurementLog[];
+  savedCustomRecipes?: unknown[];
+  mealPresets?: MealPreset[];
+  fastingState?: FastingState;
 }

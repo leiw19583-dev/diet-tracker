@@ -35,7 +35,8 @@ import {
   COMPANION_CHARACTERS,
   getPettingDialogue,
 } from '../../domain/companion/companionEngine';
-import { db, upsertDayExtra } from '../../storage/db';
+import { db, getCycleSettings, upsertDayExtra } from '../../storage/db';
+import { defaultCycleSettings } from '../../domain/wellness/cycleEngine';
 import { useAppStore } from '../../store/useAppStore';
 import { hapticLight, hapticMedium } from '../../platform/adapter';
 import { Badge, Button, SegmentedControl, cn } from '../../components/ui/Primitives';
@@ -70,6 +71,11 @@ export function CompanionDrawer({ profile }: { profile: UserProfile }) {
   const allMeals = useLiveQuery(() => db.meals.toArray(), [], [] as MealEntry[]);
   const allDayExtras = useLiveQuery(() => db.dayExtras.toArray(), [], [] as DayExtra[]);
   const allWeights = useLiveQuery(() => db.weights.toArray(), [], [] as WeightLog[]);
+  const cycleSettings = useLiveQuery(
+    () => getCycleSettings(profile.sex),
+    [profile.sex],
+    defaultCycleSettings(profile.sex),
+  );
 
   const goals = useMemo(() => calcGoals(profile), [profile]);
   const snapshot = useMemo(
@@ -82,8 +88,9 @@ export function CompanionDrawer({ profile }: { profile: UserProfile }) {
         allMeals,
         allDayExtras,
         allWeights,
+        cycleSettings,
       }),
-    [companion, selectedDate, goals, profile.waterGoalMl, allMeals, allDayExtras, allWeights],
+    [companion, selectedDate, goals, profile.waterGoalMl, allMeals, allDayExtras, allWeights, cycleSettings],
   );
 
   const [drawerWidth, setDrawerWidth] = useState<number>(calcDrawerWidth);

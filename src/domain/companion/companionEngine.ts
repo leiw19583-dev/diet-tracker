@@ -4,11 +4,13 @@ import type {
   CompanionMode,
   CompanionVisualState,
   ComputedGoals,
+  CycleSettings,
   DayExtra,
   MealEntry,
   WeightLog,
 } from '../types';
-import { sumNutrients } from '../nutrition/calculator';
+import { applyCycleCalorieBuffer, sumNutrients } from '../nutrition/calculator';
+import { analyzeCycleOnDate } from '../wellness/cycleEngine';
 
 export interface CompanionCharacterMeta {
   id: CompanionCharacterId;
@@ -99,13 +101,15 @@ export interface CompanionInput {
   allMeals: ReadonlyArray<MealEntry>;
   allDayExtras: ReadonlyArray<DayExtra>;
   allWeights: ReadonlyArray<WeightLog>;
+  /** 可选：生理期护航设置，经期/黄体期自动同步放宽每日预算与超标阈值 */
+  cycleSettings?: CycleSettings;
 }
 
 /**
  * 根据历史真实打卡数据确定性计算伴侣总成长经验值（零手填刷分，旧记录自动折算）
  */
 export function computeLifetimeExp(input: Omit<CompanionInput, 'selectedDate'>): number {
-  const { config, goals, waterGoalMl, allMeals, allDayExtras, allWeights } = input;
+  const { config, goals, waterGoalMl, allMeals, allDayExtras, allWeights, cycleSettings } = input;
   const mealsByDate = new Map<string, MealEntry[]>();
   for (const m of allMeals) {
     const arr = mealsByDate.get(m.date);
@@ -123,7 +127,6 @@ export function computeLifetimeExp(input: Omit<CompanionInput, 'selectedDate'>):
   ]);
 
   const safeWaterGoal = Math.max(800, waterGoalMl || 2000);
-  const budgetCap = Math.round(goals.calorieGoal * 1.05);
   let exp = Math.max(0, Math.round(config.petBonusExp || 0));
 
   for (const d of allDates) {
@@ -131,6 +134,9 @@ export function computeLifetimeExp(input: Omit<CompanionInput, 'selectedDate'>):
     const extra = extraByDate.get(d);
     const burned = extra?.burned ?? 0;
     const waterMl = extra?.waterMl ?? 0;
+    const cycleBuf = cycleSettings ? (analyzeCycleOnDate(cycleSettings, d)?.extraKcalBuffer ?? 0) : 0;
+    const effectiveGoal = applyCycleCalorieBuffer(goals, cycleBuf);
+    const budgetCap = Math.round(effectiveGoal.calorieGoal * 1.05);
 
     if (dayMeals.length >= 1) exp += 20;
     if (dayMeals.length >= 3) exp += 15;
@@ -264,13 +270,26 @@ function pickSpeech(params: {
 }
 
 export function buildCompanionSnapshot(input: CompanionInput): CompanionSnapshot {
-  const { config, selectedDate, goals, waterGoalMl, allMeals, allDayExtras, allWeights } = input;
+  const {
+    config,
+    selectedDate,
+    goals,
+    waterGoalMl,
+    allMeals,
+    allDayExtras,
+    allWeights,
+    cycleSettings,
+  } = input;
   const character =
     COMPANION_CHARACTERS.find((c) => c.id === config.characterId) ?? COMPANION_CHARACTERS[0];
   const safeWaterGoal = Math.max(800, waterGoalMl || 2000);
-  const budgetTargetKcal = Math.round(goals.calorieGoal);
+  const cycleBuffer = cycleSettings
+    ? (analyzeCycleOnDate(cycleSettings, selectedDate)?.extraKcalBuffer ?? 0)
+    : 0;
+  const effectiveGoals = applyCycleCalorieBuffer(goals, cycleBuffer);
+  const budgetTargetKcal = Math.round(effectiveGoals.calorieGoal);
   // 留 5% 温和容差避免轻微波动误判；一旦超出容差，展示与主屏热量环完全一致的真实超标值
-  const budgetTriggerKcal = Math.round(goals.calorieGoal * 1.05);
+  const budgetTriggerKcal = Math.round(effectiveGoals.calorieGoal * 1.05);
 
   const todayMeals = allMeals.filter((m) => m.date === selectedDate);
   const todayExtra = allDayExtras.find((e) => e.date === selectedDate);
@@ -341,6 +360,7 @@ export function buildCompanionSnapshot(input: CompanionInput): CompanionSnapshot
     allMeals,
     allDayExtras,
     allWeights,
+    cycleSettings,
   });
   const { stage, stageProgressPct, expToNext } = resolveCompanionStage(totalExp);
   const unlockedBadges = COMPANION_STAGES.filter((s) => totalExp >= s.minExp).map(

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calculator, Globe, Loader2, Plus, Search, Sparkles } from 'lucide-react';
-import type { FoodItem } from '../../domain/types';
+import { Bookmark, Calculator, Globe, Loader2, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import type { FoodItem, MealPreset } from '../../domain/types';
 import { createFoodSearchIndex } from '../../domain/vision/grounding';
 import { estimateDish } from '../../domain/nutrition/dishEstimator';
 import { exchangeEstimate } from '../../domain/nutrition/exchange';
 import { searchOpenFoodFacts } from '../../domain/lookup/barcodeAndOff';
-import { round1, safeNum, scaleNutrients } from '../../domain/nutrition/calculator';
+import { round1, safeNum, sanitizeNumericDraft, scaleNutrients } from '../../domain/nutrition/calculator';
 import { Badge, Button } from '../../components/ui/Primitives';
 
 export interface SearchPickPayload {
@@ -22,11 +22,17 @@ export interface SearchPickPayload {
 export function FoodSearchPanel({
   allFoods,
   usageMap,
+  presets = [],
   onConfirm,
+  onApplyPreset,
+  onDeletePreset,
 }: {
   allFoods: ReadonlyArray<FoodItem>;
   usageMap: ReadonlyMap<string, number>;
+  presets?: ReadonlyArray<MealPreset>;
   onConfirm: (payload: SearchPickPayload) => void;
+  onApplyPreset?: (preset: MealPreset) => void;
+  onDeletePreset?: (id: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
@@ -111,14 +117,14 @@ export function FoodSearchPanel({
           </p>
         </div>
 
-        <label className="flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3">
+        <label className="flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3 border border-transparent focus-within:border-avocado transition">
           <span className="text-sm font-semibold text-muted">食用份量（克）</span>
           <input
-            type="number"
-            min={1}
-            max={5000}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             value={gramsStr}
-            onChange={(e) => setGramsStr(e.target.value)}
+            onChange={(e) => setGramsStr(sanitizeNumericDraft(e.target.value, true))}
             className="num-display w-28 bg-transparent text-right text-2xl font-extrabold text-ink outline-none"
           />
         </label>
@@ -206,14 +212,14 @@ export function FoodSearchPanel({
           </p>
         </div>
 
-        <label className="flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3">
+        <label className="flex items-center justify-between rounded-2xl bg-surface-subtle px-4 py-3 border border-transparent focus-within:border-avocado transition">
           <span className="text-sm font-semibold text-muted">整份重量（克）</span>
           <input
-            type="number"
-            min={1}
-            max={5000}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             value={estGrams}
-            onChange={(e) => setEstGrams(e.target.value)}
+            onChange={(e) => setEstGrams(sanitizeNumericDraft(e.target.value, true))}
             className="num-display w-28 bg-transparent text-right text-2xl font-extrabold text-ink outline-none"
           />
         </label>
@@ -279,6 +285,62 @@ export function FoodSearchPanel({
           className="flex-1 bg-transparent text-sm font-medium text-ink outline-none"
         />
       </div>
+
+      {/* 我的常吃套餐：空搜索时置顶展示，1 秒整套复记 */}
+      {!query.trim() && presets.length > 0 && onApplyPreset && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-avocado">
+              <Bookmark className="h-3.5 w-3.5" />
+              我的常吃套餐（1 秒复记）
+            </span>
+            <span className="text-[10px] text-muted">{presets.length} 套</span>
+          </div>
+          <div className="divide-y divide-border/70 rounded-2xl border border-avocado/25 bg-avocado-soft/35 overflow-hidden">
+            {presets.map((preset) => (
+              <div
+                key={preset.id}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => onApplyPreset(preset)}
+                  className="min-w-0 flex-1 text-left hover:opacity-85 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-bold text-ink truncate">{preset.name}</span>
+                    <Badge tone="avocado" className="py-0 px-1.5 text-[10px]">
+                      {Math.round(preset.totalKcal)} 大卡
+                    </Badge>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted truncate">
+                    {preset.items.map((it) => `${it.name}${Math.round(it.grams)}g`).join(' + ')}
+                  </div>
+                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onApplyPreset(preset)}
+                    className="rounded-full bg-avocado px-3 py-1 text-[11px] font-bold text-white dark:text-[#0d1912] hover:brightness-105 active:scale-95 transition cursor-pointer whitespace-nowrap"
+                  >
+                    + 记入
+                  </button>
+                  {onDeletePreset && (
+                    <button
+                      type="button"
+                      aria-label={`删除常吃套餐 ${preset.name}`}
+                      onClick={() => onDeletePreset(preset.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 本地食物库与连锁菜品结果 */}
       <div className="space-y-1">

@@ -7,7 +7,7 @@ export const LIMITS = {
   maxNutrient: 50000,
   maxFoodKcal: 1000,
   maxFoodMacro: 100,
-  minWeight: 30,
+  minWeight: 25,
   maxWeight: 300,
   maxWaterMl: 10000,
 } as const;
@@ -27,6 +27,8 @@ export const GroundingSourceSchema = z.enum([
   'ai-estimate',
 ]);
 
+export const ActivityLevelSchema = z.enum(['sedentary', 'light', 'moderate', 'active']);
+
 export const UserProfileSchema = z.object({
   sex: z.enum(['male', 'female']),
   age: z.number().min(10).max(100),
@@ -34,6 +36,7 @@ export const UserProfileSchema = z.object({
   weight: z.number().min(LIMITS.minWeight).max(LIMITS.maxWeight),
   targetWeight: z.number().min(LIMITS.minWeight).max(LIMITS.maxWeight),
   goalType: z.enum(['lose', 'maintain', 'gain']),
+  activityLevel: ActivityLevelSchema.optional(),
   calorieGoal: z.number().min(0).max(8000),
   macroGoals: z.object({
     p: z.number().min(0).max(2000),
@@ -143,6 +146,64 @@ export const VisionAnalysisSchema = z.object({
 
 export type VisionAnalysisRaw = z.infer<typeof VisionAnalysisSchema>;
 
+export const CycleSettingsSchema = z.object({
+  enabled: z.boolean(),
+  cycleLength: z.number().min(21).max(45),
+  periodLength: z.number().min(2).max(10),
+  periodStarts: z.array(DateStrSchema),
+});
+
+export const BodyMeasurementLogSchema = z.object({
+  date: DateStrSchema,
+  waistCm: z.number().min(30).max(200).optional(),
+  hipCm: z.number().min(40).max(220).optional(),
+  thighCm: z.number().min(20).max(120).optional(),
+  armCm: z.number().min(12).max(80).optional(),
+  note: z.string().max(120).optional(),
+});
+
+export const MealPresetItemSchema = z.object({
+  name: z.string().trim().min(1).max(LIMITS.maxName),
+  foodId: z.string().nullable(),
+  grams: z.number().gt(0).lte(LIMITS.maxGrams),
+  kcal: z.number().min(0).lte(LIMITS.maxNutrient),
+  p: z.number().min(0).lte(LIMITS.maxNutrient),
+  c: z.number().min(0).lte(LIMITS.maxNutrient),
+  f: z.number().min(0).lte(LIMITS.maxNutrient),
+});
+
+export const MealPresetSchema = z.object({
+  id: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(LIMITS.maxName),
+  defaultMeal: MealKeySchema.optional(),
+  items: z.array(MealPresetItemSchema).min(1).max(20),
+  totalKcal: z.number().min(0).lte(LIMITS.maxNutrient),
+  totalP: z.number().min(0).lte(LIMITS.maxNutrient),
+  totalC: z.number().min(0).lte(LIMITS.maxNutrient),
+  totalF: z.number().min(0).lte(LIMITS.maxNutrient),
+  useCount: z.number().min(0).default(0),
+  createdAt: z.number().default(() => Date.now()),
+});
+
+export const FastingPlanIdSchema = z.enum(['12_12', '14_10', '16_8', '18_6']);
+
+export const FastingSessionRecordSchema = z.object({
+  id: z.string().min(1).max(60),
+  planId: FastingPlanIdSchema,
+  targetHours: z.number().min(1).max(48),
+  startTime: z.number().min(0),
+  endTime: z.number().min(0),
+  actualHours: z.number().min(0).max(96),
+  completed: z.boolean(),
+});
+
+export const FastingStateSchema = z.object({
+  enabled: z.boolean(),
+  planId: FastingPlanIdSchema,
+  activeStartTime: z.number().nullable(),
+  history: z.array(FastingSessionRecordSchema).max(200),
+});
+
 export const V2BackupSchema = z.object({
   schemaVersion: z.literal(2),
   exportedAt: z.string(),
@@ -161,4 +222,9 @@ export const V2BackupSchema = z.object({
   foodUsage: z.record(z.string(), z.number().min(0)),
   foodEdits: z.record(z.string(), FoodEditOverrideSchema),
   photoIds: z.array(z.string()).optional(),
+  cycleSettings: CycleSettingsSchema.optional(),
+  bodyMeasurements: z.array(BodyMeasurementLogSchema).optional(),
+  savedCustomRecipes: z.array(z.unknown()).optional(),
+  mealPresets: z.array(MealPresetSchema).optional(),
+  fastingState: FastingStateSchema.optional(),
 });

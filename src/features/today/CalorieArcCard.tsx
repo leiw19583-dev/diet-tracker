@@ -9,6 +9,7 @@ interface CalorieArcCardProps {
   totals: NutrientSum;
   burned: number;
   goals: ComputedGoals;
+  cycleBufferKcal?: number;
   onEditBurned: () => void;
 }
 
@@ -19,6 +20,7 @@ export function CalorieArcCard({
   totals,
   burned,
   goals,
+  cycleBufferKcal = 0,
   onEditBurned,
 }: CalorieArcCardProps) {
   const budget = goals.calorieGoal;
@@ -91,7 +93,14 @@ export function CalorieArcCard({
           <div className="num-display mt-1 text-2xl sm:text-[28px] font-extrabold text-ink">
             {Math.round(totals.kcal)}
           </div>
-          <div className="text-[11px] text-muted whitespace-nowrap">目标 {budget}</div>
+          <div className="text-[11px] text-muted whitespace-nowrap">
+            目标 {budget}
+            {cycleBufferKcal > 0 && (
+              <span className="ml-1 font-semibold text-rose-600 dark:text-rose-300">
+                (含+{cycleBufferKcal})
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="relative flex h-[152px] w-[152px] sm:h-[176px] sm:w-[176px] items-center justify-center">

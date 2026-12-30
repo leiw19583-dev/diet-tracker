@@ -3,7 +3,7 @@ import { BrowserMultiFormatReader } from '@zxing/browser';
 import { Barcode, Camera, Loader2, Search, StopCircle } from 'lucide-react';
 import type { FoodItem } from '../../domain/types';
 import { lookupBarcodeOpenFoodFacts } from '../../domain/lookup/barcodeAndOff';
-import { scaleNutrients, safeNum } from '../../domain/nutrition/calculator';
+import { scaleNutrients, safeNum, sanitizeNumericDraft } from '../../domain/nutrition/calculator';
 import { Badge, Button } from '../../components/ui/Primitives';
 
 export function BarcodeScannerPanel({
@@ -163,14 +163,14 @@ export function BarcodeScannerPanel({
           </div>
 
           <div className="flex items-center gap-3">
-            <label className="flex flex-1 items-center justify-between rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="flex flex-1 items-center justify-between rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-xs font-semibold text-muted">食用克数</span>
               <input
-                type="number"
-                min={1}
-                max={5000}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={grams}
-                onChange={(e) => setGrams(e.target.value)}
+                onChange={(e) => setGrams(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display w-24 bg-transparent text-right text-lg font-bold text-ink outline-none"
               />
             </label>

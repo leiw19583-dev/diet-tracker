@@ -5,7 +5,7 @@ import type { FoodItem } from '../../domain/types';
 import { FOOD_CATEGORIES } from '../../domain/data/builtinFoods';
 import { CHAIN_CATEGORY } from '../../domain/data/chainFoods';
 import { createFoodSearchIndex } from '../../domain/vision/grounding';
-import { newId, round1, safeNum } from '../../domain/nutrition/calculator';
+import { newId, round1, safeNum, sanitizeNumericDraft } from '../../domain/nutrition/calculator';
 import {
   db,
   deleteCustomFood,
@@ -348,43 +348,47 @@ export function FoodsPage() {
           </label>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">热量（大卡/100g）</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={fKcal}
-                onChange={(e) => setFKcal(e.target.value)}
+                onChange={(e) => setFKcal(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">蛋白质（克/100g）</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={fP}
-                onChange={(e) => setFP(e.target.value)}
+                onChange={(e) => setFP(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">碳水（克/100g）</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={fC}
-                onChange={(e) => setFC(e.target.value)}
+                onChange={(e) => setFC(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">脂肪（克/100g）</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={fF}
-                onChange={(e) => setFF(e.target.value)}
+                onChange={(e) => setFF(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
@@ -402,13 +406,14 @@ export function FoodsPage() {
                 className="mt-0.5 w-full bg-transparent text-base font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">每单位约重（克）</span>
               <input
-                type="number"
-                step="1"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
                 value={fUnitGrams}
-                onChange={(e) => setFUnitGrams(e.target.value)}
+                onChange={(e) => setFUnitGrams(sanitizeNumericDraft(e.target.value, false))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>

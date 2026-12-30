@@ -7,6 +7,13 @@ import {
 import { checkAiChefAvailability, describeAiChefModel } from '../recipes/fatLossRecipes';
 import { analyzeCycleOnDate, getPeriodDateSet } from '../wellness/cycleEngine';
 import { summarizeMeasurements } from '../wellness/measurements';
+import {
+  buildFinishedFastingRecord,
+  defaultFastingState,
+  evaluateFastingStatus,
+} from '../wellness/fastingEngine';
+import { applyCycleCalorieBuffer, calcGoals } from '../nutrition/calculator';
+import { buildMealPresetFromEntries, expandMealPresetToEntries } from '../nutrition/mealPresets';
 
 describe('精简供应商与 AI 厨神前置检测', () => {
   it('仅保留智谱开放平台与硅基流动两家供应商，且自动兼容旧配置平滑迁移', () => {
@@ -110,5 +117,94 @@ describe('生理期智能护航与身材围度追踪', () => {
     expect(summary.whr?.ratio).toBe(0.74);
     expect(summary.whr?.label).toBe('理想轻盈曲线');
     expect(summary.totalDeltaCm).toBe(-6.9);
+  });
+});
+
+describe('v2.2.1 新增高留存能力：活动量档位、经期缓冲、常吃套餐与 16+8 轻断食', () => {
+  it('日常活动量档位按科学系数调整 TDEE 与每日热量预算，缺省兼容轻度活动', () => {
+    const base = { sex: 'female' as const, age: 25, height: 165, weight: 58, goalType: 'lose' as const };
+    const defaultG = calcGoals(base);
+    const sedentaryG = calcGoals({ ...base, activityLevel: 'sedentary' });
+    const lightG = calcGoals({ ...base, activityLevel: 'light' });
+    const moderateG = calcGoals({ ...base, activityLevel: 'moderate' });
+    const activeG = calcGoals({ ...base, activityLevel: 'active' });
+
+    expect(defaultG.tdeeEstimate).toBe(lightG.tdeeEstimate);
+    expect(sedentaryG.tdeeEstimate).toBeLessThan(lightG.tdeeEstimate);
+    expect(lightG.tdeeEstimate).toBeLessThan(moderateG.tdeeEstimate);
+    expect(moderateG.tdeeEstimate).toBeLessThan(activeG.tdeeEstimate);
+
+    const buffered = applyCycleCalorieBuffer(lightG, 100);
+    expect(buffered.calorieGoal).toBe(lightG.calorieGoal + 100);
+  });
+
+  it('16+8 轻断食引擎正确计算阶段、进度、达标状态与过滤 10 分钟内误触', () => {
+    const start = new Date('2026-12-30T20:00:00+08:00').getTime();
+    const activeState = {
+      ...defaultFastingState(),
+      planId: '16_8' as const,
+      activeStartTime: start,
+    };
+
+    const at5m = buildFinishedFastingRecord(activeState, start + 5 * 60 * 1000);
+    expect(at5m).toBeNull();
+
+    const at13h = evaluateFastingStatus(activeState, start + 13 * 3600 * 1000);
+    expect(at13h.isActive).toBe(true);
+    expect(at13h.goalReached).toBe(false);
+    expect(at13h.progressPct).toBe(81);
+    expect(at13h.stage.label).toContain('燃脂');
+
+    const at16h30m = evaluateFastingStatus(activeState, start + 16.5 * 3600 * 1000);
+    expect(at16h30m.goalReached).toBe(true);
+    expect(at16h30m.progressPct).toBe(100);
+    expect(at16h30m.remainingMs).toBe(0);
+
+    const rec = buildFinishedFastingRecord(activeState, start + 16.5 * 3600 * 1000);
+    expect(rec?.completed).toBe(true);
+    expect(rec?.actualHours).toBe(16.5);
+  });
+
+  it('常吃套餐正确打包多条饮食记录并在目标日期/餐次 1 秒展开复记', () => {
+    const preset = buildMealPresetFromEntries(
+      '高蛋白早餐',
+      [
+        {
+          id: 'e1',
+          date: '2026-12-29',
+          meal: 'breakfast',
+          foodId: 'egg',
+          name: '水煮鸡蛋',
+          grams: 100,
+          kcal: 144,
+          p: 13.3,
+          c: 2.8,
+          f: 8.8,
+          createdAt: 1,
+        },
+        {
+          id: 'e2',
+          date: '2026-12-29',
+          meal: 'breakfast',
+          foodId: 'milk',
+          name: '纯牛奶',
+          grams: 250,
+          kcal: 135,
+          p: 7.5,
+          c: 8.5,
+          f: 8.0,
+          createdAt: 2,
+        },
+      ],
+      'breakfast',
+    );
+    expect(preset.totalKcal).toBe(279);
+    expect(preset.totalP).toBe(20.8);
+
+    const expanded = expandMealPresetToEntries(preset, '2026-12-30', 'lunch');
+    expect(expanded).toHaveLength(2);
+    expect(expanded[0].date).toBe('2026-12-30');
+    expect(expanded[0].meal).toBe('lunch');
+    expect(expanded[0].id).not.toBe('e1');
   });
 });

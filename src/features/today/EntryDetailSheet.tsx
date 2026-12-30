@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, Trash2 } from 'lucide-react';
 import type { MealEntry, PhotoRecord } from '../../domain/types';
-import { round1, safeNum } from '../../domain/nutrition/calculator';
+import { round1, safeNum, sanitizeNumericDraft } from '../../domain/nutrition/calculator';
 import { deleteMealEntry, updateMealEntry } from '../../storage/db';
 import { Badge, Button, ModalSheet } from '../../components/ui/Primitives';
 import { useAppStore } from '../../store/useAppStore';
@@ -35,7 +35,8 @@ export function EntryDetailSheet({
 
   if (!entry) return null;
 
-  const scaleByGrams = (nextGramsStr: string) => {
+  const scaleByGrams = (rawInput: string) => {
+    const nextGramsStr = sanitizeNumericDraft(rawInput, true);
     setGrams(nextGramsStr);
     const nextG = safeNum(nextGramsStr, 0);
     if (nextG > 0 && entry.grams > 0) {
@@ -140,56 +141,61 @@ export function EntryDetailSheet({
           </label>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">份量（克）</span>
               <input
-                type="number"
-                step="any"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={grams}
                 onChange={(e) => scaleByGrams(e.target.value)}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5">
+            <label className="block rounded-2xl bg-surface-subtle px-3.5 py-2.5 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">总热量（大卡）</span>
               <input
-                type="number"
-                step="any"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={kcal}
-                onChange={(e) => setKcal(e.target.value)}
+                onChange={(e) => setKcal(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+            <label className="block rounded-2xl bg-surface-subtle px-3 py-2 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">蛋白质(g)</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={p}
-                onChange={(e) => setP(e.target.value)}
+                onChange={(e) => setP(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-base font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+            <label className="block rounded-2xl bg-surface-subtle px-3 py-2 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">碳水(g)</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={c}
-                onChange={(e) => setC(e.target.value)}
+                onChange={(e) => setC(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-base font-bold text-ink outline-none"
               />
             </label>
-            <label className="block rounded-2xl bg-surface-subtle px-3 py-2">
+            <label className="block rounded-2xl bg-surface-subtle px-3 py-2 border border-transparent focus-within:border-avocado transition">
               <span className="text-[11px] font-semibold text-muted">脂肪(g)</span>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={f}
-                onChange={(e) => setF(e.target.value)}
+                onChange={(e) => setF(sanitizeNumericDraft(e.target.value, true))}
                 className="num-display mt-0.5 w-full bg-transparent text-base font-bold text-ink outline-none"
               />
             </label>

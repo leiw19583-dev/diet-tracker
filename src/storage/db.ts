@@ -4,9 +4,12 @@ import type {
   BodyMeasurementLog,
   CycleSettings,
   DayExtra,
+  FastingPlanId,
+  FastingState,
   FoodEditOverride,
   FoodItem,
   MealEntry,
+  MealPreset,
   PhotoRecord,
   UserProfile,
   V2BackupPayload,
@@ -18,6 +21,11 @@ import { CHAIN_FOODS } from '../domain/data/chainFoods';
 import { defaultProfile, round1 } from '../domain/nutrition/calculator';
 import { todayStr } from '../domain/nutrition/dateUtils';
 import { normalizeCycleSettings } from '../domain/wellness/cycleEngine';
+import {
+  buildFinishedFastingRecord,
+  defaultFastingState,
+  normalizeFastingState,
+} from '../domain/wellness/fastingEngine';
 
 export interface KeyValueRecord {
   key: string;
@@ -66,6 +74,8 @@ const PROFILE_KEY = 'user-profile';
 const SAVED_RECIPES_KEY = 'saved-custom-recipes-v1';
 const CYCLE_SETTINGS_KEY = 'cycle-care-v1';
 const BODY_MEASUREMENTS_KEY = 'body-measurements-v1';
+const MEAL_PRESETS_KEY = 'meal-presets-v1';
+const FASTING_STATE_KEY = 'fasting-state-v1';
 
 export async function getCycleSettings(sex: UserProfile['sex'] = 'female'): Promise<CycleSettings> {
   const row = await db.kv.get(CYCLE_SETTINGS_KEY);
@@ -139,6 +149,90 @@ export async function deleteUserRecipe(id: string): Promise<FatLossRecipe[]> {
   const next = list.filter((r) => r.id !== id);
   await db.kv.put({ key: SAVED_RECIPES_KEY, value: next });
   return next;
+}
+
+export async function getMealPresets(): Promise<MealPreset[]> {
+  const row = await db.kv.get(MEAL_PRESETS_KEY);
+  if (!Array.isArray(row?.value)) return [];
+  return [...(row.value as MealPreset[])].sort(
+    (a, b) => (b.useCount ?? 0) - (a.useCount ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0),
+  );
+}
+
+export async function saveMealPreset(preset: MealPreset): Promise<MealPreset[]> {
+  const list = await getMealPresets();
+  const next = [preset, ...list.filter((p) => p.id !== preset.id)].slice(0, 40);
+  await db.kv.put({ key: MEAL_PRESETS_KEY, value: next });
+  return next;
+}
+
+export async function deleteMealPreset(id: string): Promise<MealPreset[]> {
+  const list = await getMealPresets();
+  const next = list.filter((p) => p.id !== id);
+  await db.kv.put({ key: MEAL_PRESETS_KEY, value: next });
+  return next;
+}
+
+export async function incrementMealPresetUsage(id: string): Promise<void> {
+  const list = await getMealPresets();
+  const next = list.map((p) => (p.id === id ? { ...p, useCount: (p.useCount ?? 0) + 1 } : p));
+  await db.kv.put({ key: MEAL_PRESETS_KEY, value: next });
+}
+
+export async function getFastingState(): Promise<FastingState> {
+  const row = await db.kv.get(FASTING_STATE_KEY);
+  return normalizeFastingState(row?.value as Partial<FastingState> | undefined);
+}
+
+export async function saveFastingState(state: FastingState): Promise<FastingState> {
+  const clean = normalizeFastingState(state);
+  await db.kv.put({ key: FASTING_STATE_KEY, value: clean });
+  return clean;
+}
+
+export async function startFastingSession(
+  planId?: FastingPlanId,
+  startTimeMs = Date.now(),
+): Promise<FastingState> {
+  const cur = await getFastingState();
+  return saveFastingState({
+    ...cur,
+    enabled: true,
+    planId: planId ?? cur.planId,
+    activeStartTime: startTimeMs,
+  });
+}
+
+export async function updateFastingStartTime(startTimeMs: number): Promise<FastingState> {
+  const cur = await getFastingState();
+  if (!cur.activeStartTime) return cur;
+  const clamped = Math.min(Date.now(), Math.max(Date.now() - 48 * 3600 * 1000, startTimeMs));
+  return saveFastingState({
+    ...cur,
+    activeStartTime: clamped,
+  });
+}
+
+export async function finishFastingSession(
+  endTimeMs = Date.now(),
+): Promise<{ state: FastingState; record: ReturnType<typeof buildFinishedFastingRecord> }> {
+  const cur = await getFastingState();
+  const record = buildFinishedFastingRecord(cur, endTimeMs);
+  const nextHistory = record ? [record, ...cur.history].slice(0, 120) : cur.history;
+  const state = await saveFastingState({
+    ...cur,
+    activeStartTime: null,
+    history: nextHistory,
+  });
+  return { state, record };
+}
+
+export async function deleteFastingHistoryRecord(id: string): Promise<FastingState> {
+  const cur = await getFastingState();
+  return saveFastingState({
+    ...cur,
+    history: cur.history.filter((h) => h.id !== id),
+  });
 }
 
 export async function getProfile(): Promise<UserProfile> {
@@ -277,6 +371,9 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
     photos,
     cycleSettings,
     bodyMeasurements,
+    savedCustomRecipes,
+    mealPresets,
+    fastingState,
   ] = await Promise.all([
     getProfile(),
     db.meals.toArray(),
@@ -288,6 +385,9 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
     db.photos.toArray(),
     getCycleSettings(),
     getBodyMeasurements(),
+    getSavedRecipes(),
+    getMealPresets(),
+    getFastingState(),
   ]);
 
   const foodUsage: Record<string, number> = {};
@@ -299,11 +399,14 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
     foodEdits[foodId] = rest;
   }
 
+  const appVersion =
+    typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '2.2.1';
+
   return {
     payload: {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
-      appVersion: '2.1.0',
+      appVersion,
       profile,
       meals,
       dayExtras,
@@ -314,6 +417,9 @@ export async function exportV2Payload(): Promise<{ payload: V2BackupPayload; pho
       photoIds: photos.map((p) => p.id),
       cycleSettings,
       bodyMeasurements,
+      savedCustomRecipes,
+      mealPresets,
+      fastingState,
     },
     photos,
   };
@@ -349,6 +455,18 @@ export async function restoreFromBackup(
       }
       if (Array.isArray(payload.bodyMeasurements)) {
         await db.kv.put({ key: BODY_MEASUREMENTS_KEY, value: payload.bodyMeasurements });
+      }
+      if (Array.isArray(payload.savedCustomRecipes)) {
+        await db.kv.put({ key: SAVED_RECIPES_KEY, value: payload.savedCustomRecipes });
+      }
+      if (Array.isArray(payload.mealPresets)) {
+        await db.kv.put({ key: MEAL_PRESETS_KEY, value: payload.mealPresets });
+      }
+      if (payload.fastingState) {
+        await db.kv.put({
+          key: FASTING_STATE_KEY,
+          value: normalizeFastingState(payload.fastingState),
+        });
       }
       if (payload.meals.length) await db.meals.bulkPut(payload.meals);
       if (payload.dayExtras.length) await db.dayExtras.bulkPut(payload.dayExtras);
@@ -556,6 +674,31 @@ export async function seedDemoData(): Promise<void> {
         { date: offsetStr(-5), waistCm: 69.2, hipCm: 93.0, thighCm: 52.3, armCm: 26.1 },
         { date: today, waistCm: 68.4, hipCm: 92.6, thighCm: 51.8, armCm: 25.8 },
       ] satisfies BodyMeasurementLog[],
+    });
+    await db.kv.put({
+      key: MEAL_PRESETS_KEY,
+      value: [
+        {
+          id: 'demo_preset_breakfast',
+          name: '元气高蛋白早餐组合',
+          defaultMeal: 'breakfast',
+          items: [
+            { name: '水煮鸡蛋', foodId: 'egg', grams: 100, kcal: 144, p: 13.3, c: 2.8, f: 8.8 },
+            { name: '纯牛奶', foodId: 'milk', grams: 250, kcal: 135, p: 7.5, c: 8.5, f: 8.0 },
+            { name: '全麦面包', foodId: 'whole_bread', grams: 70, kcal: 172.2, p: 5.6, c: 31.5, f: 2.2 },
+          ],
+          totalKcal: 451.2,
+          totalP: 26.4,
+          totalC: 42.8,
+          totalF: 19.0,
+          useCount: 3,
+          createdAt: Date.now() - 86400000,
+        },
+      ] satisfies MealPreset[],
+    });
+    await db.kv.put({
+      key: FASTING_STATE_KEY,
+      value: defaultFastingState(),
     });
   });
 }

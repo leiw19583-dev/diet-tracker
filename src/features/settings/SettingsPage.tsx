@@ -17,9 +17,18 @@ import {
   Upload,
   Wifi,
 } from 'lucide-react';
-import type { GoalType, Sex, ThemeMode, UserProfile, VisionThinkingMode } from '../../domain/types';
+import type {
+  ActivityLevel,
+  GoalType,
+  Sex,
+  ThemeMode,
+  UserProfile,
+  VisionThinkingMode,
+} from '../../domain/types';
 import {
+  ACTIVITY_LEVELS,
   calcGoals,
+  normalizeActivityLevel,
   round1,
   safeNum,
   sanitizeNumericDraft,
@@ -96,6 +105,7 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
   }, [
     profile.sex,
     profile.goalType,
+    profile.activityLevel,
     profile.age,
     profile.height,
     profile.weight,
@@ -534,6 +544,35 @@ export function SettingsPage({ profile }: { profile: UserProfile }) {
                     { value: 'gain', label: '增肌' },
                   ]}
                 />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-muted">日常活动量（影响自动热量与 TDEE）</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {ACTIVITY_LEVELS.map((opt) => {
+                  const active = normalizeActivityLevel(form.activityLevel) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({ ...f, activityLevel: opt.id as ActivityLevel }))
+                      }
+                      className={cn(
+                        'rounded-2xl border px-2.5 py-2 text-left transition cursor-pointer',
+                        active
+                          ? 'border-avocado bg-avocado-soft/60 shadow-xs'
+                          : 'border-border/70 bg-surface-subtle/55 hover:bg-surface-subtle',
+                      )}
+                    >
+                      <div className="text-xs font-extrabold text-ink">{opt.label}</div>
+                      <div className="mt-0.5 text-[10px] text-muted leading-snug">
+                        {opt.shortDesc}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

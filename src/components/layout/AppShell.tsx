@@ -16,6 +16,7 @@ import { useAppStore, type NavTab } from '../../store/useAppStore';
 import { EggMascot } from '../mascot/EggMascot';
 import { cn } from '../ui/Primitives';
 import { hapticLight } from '../../platform/adapter';
+import { getInstalledAppVersion } from '../../domain/update/appUpdater';
 import { CompanionSidebarCard } from '../../features/companion/CompanionEdgeTrigger';
 
 const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof UtensilsCrossed }> = [
@@ -56,6 +57,7 @@ export function AppShell({
   const { tab, setTab, openSnap, theme, setTheme, toast, showToast, updateCheckResult } =
     useAppStore();
   const hasNewVersion = updateCheckResult?.status === 'update-available';
+  const appVersionLabel = getInstalledAppVersion().versionName;
 
   const toggleQuickTheme = () => {
     void hapticLight();
@@ -92,7 +94,9 @@ export function AppShell({
               <div className="text-xl font-extrabold tracking-tight text-ink leading-none">
                 wahaw
               </div>
-              <p className="mt-1 text-[11px] font-medium text-muted">轻盈食光 · 客户端 v2.0</p>
+              <p className="mt-1 text-[11px] font-medium text-muted">
+                轻盈食光 · 客户端 v{appVersionLabel}
+              </p>
             </div>
           </div>
 

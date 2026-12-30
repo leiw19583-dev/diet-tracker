@@ -15,7 +15,7 @@
 [![Stack](https://img.shields.io/badge/Stack-React%2019%20%2B%20Capacitor%207-7C5CBF)](#技术架构)
 [![Local-First](https://img.shields.io/badge/Data-100%25%20Local--First-F59E0B)](#隐私与数据来源说明)
 
-[下载最新 Android APK (v2.2.0)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [核心亮点](#为什么选择-wahaw) · [零基础保姆级教程](#1-分钟零费用保姆级上手指南新手必看) · [本地开发](#本地开发与打包)
+[下载最新 Android APK (v2.2.1)](https://github.com/leiw19583-dev/wahaw/releases/latest) · [真机实拍展示](#真机实拍展示) · [核心亮点](#为什么选择-wahaw) · [零基础保姆级教程](#1-分钟零费用保姆级上手指南新手必看) · [本地开发](#本地开发与打包)
 
 </div>
 
@@ -145,7 +145,7 @@ flowchart LR
 - **前端核心**：React 19 · TypeScript (Strict) · Vite 6 · Tailwind CSS 3.4 · Motion (`motion/react`) · Lucide Icons
 - **数据与算法**：Dexie.js v4 (IndexedDB) · Zustand v5 · Zod · MiniSearch · fflate · `@zxing/browser` · Canvas 2D 离线海报渲染
 - **原生客户端**：Capacitor 7（Android 原生 `CapacitorHttp` / 相机 / 文件系统 / 触觉反馈 / 分享 / Android 15 IME 软键盘自动缩放与返回键拦截）
-- **工程与发版**：Vitest (41 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试、生成 `wahaw-update.json` / `.sha256` 清单与云端 APK 发版
+- **工程与发版**：Vitest (46 项单元与集成测试) · Testing Library · fake-indexeddb · GitHub Actions 自动测试、生成 `wahaw-update.json` / `.sha256` 清单与云端 APK 发版
 
 ```text
 src/
@@ -186,7 +186,7 @@ npm run build
 
 ### Android APK 打包
 
-- **云端自动构建（推荐）**：推送代码并打 Tag（如 `git tag v2.1.0 && git push origin v2.1.0`），[release-android.yml](.github/workflows/release-android.yml) 会自动在云端完成测试、同步与 APK 构建并发布到 GitHub Releases。
+- **云端自动构建（推荐）**：推送代码并打 Tag（如 `git tag v2.2.1 && git push origin v2.2.1`），[release-android.yml](.github/workflows/release-android.yml) 会自动在云端完成测试、同步与 APK 构建并发布到 GitHub Releases。
 - **本机直打**（需 JDK 21 与 Android SDK 35）：
   ```bash
   npm run build && npx cap sync android
@@ -197,7 +197,16 @@ npm run build
 
 ## 版本演进
 
-- **`v2.2.0`**（当前最新）：
+- **`v2.2.1`**（当前最新）：
+  - **高留存功能三连升级**：
+    - **日常活动量 4 档科学选型**（久坐办公 / 轻度日常 / 规律运动 / 高频训练），首次引导与设置页实时联动 Mifflin-St Jeor TDEE 与每日热量推荐；
+    - **我的常吃套餐（1 秒复记）**：任意已记餐次可一键「存为常吃套餐」，空餐次卡片与「搜食物」顶部支持 1 秒整套复记，告别每天重复录同一套早餐/减脂餐；
+    - **16+8 轻断食手账计时器**：支持 `14:10 / 16:8 / 18:6 / 12:12` 四档方案、离线本地实时倒计时、阶段科普、补改开始时间与近 7 日达标历史，并与女生生理期护航联动（经期自动温柔提醒不硬扛）；
+  - **关键体验修复与备份补全**：
+    - 修复经期/黄体期 `+100 / +60` 大卡暖护缓冲未真正计入热量环与伴侣超标判定的问题，实现主屏热量环、打卡海报与蛋宝/阿柴状态 100% 同步；
+    - 全项目彻底消除剩余 14 处原生 `type="number"` 数字输入框（统一升级防首位卡死草稿输入），并统一全端体重有效范围为 `25–300 kg`；
+    - 修复 `.wahaw.zip` 与 JSON 备份导入导出链路：动态写入真实版本号，完整保留并无损恢复**生理期护航、四维围度、收藏菜谱、常吃套餐与轻断食记录**。
+- **`v2.2.0`**：
   - **应用内一键检查更新与无缝升级**（「我的 → 关于 wahaw」）：启动静默检查 GitHub 最新版本并在底部栏/关于入口轻提醒「有新版本」；
   - 支持 **自动 / 国内加速 / GitHub 直连** 三通道切换（优先 GitHub 直连，超时自动回退国内开源加速镜像）；
   - 原生 Android 端实现断点防错流式下载、**安装前强制 SHA-256 完整性校验**、`REQUEST_INSTALL_PACKAGES` 权限自动续装及系统安装器一键覆盖升级（同时支持「浏览器打开」兜底）；

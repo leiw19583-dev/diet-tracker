@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from './App';
-import { clearAllData, getProfile, seedDemoData } from './storage/db';
+import { clearAllData, getProfile, saveCycleSettings, seedDemoData } from './storage/db';
+import { todayStr } from './domain/nutrition/dateUtils';
 import { useAppStore } from './store/useAppStore';
 
 describe('wahaw v2.0 核心界面交互集成测试', () => {
@@ -54,6 +55,7 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     fireEvent.change(targetInput, { target: { value: '65' } });
     expect(targetInput.value).toBe('65');
 
+    fireEvent.click(screen.getByRole('button', { name: /规律运动/i }));
     fireEvent.click(screen.getByRole('button', { name: '开始轻盈记录' }));
     expect(await screen.findByText('今日餐食记录', {}, { timeout: 4000 })).toBeInTheDocument();
 
@@ -62,6 +64,7 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     expect(saved?.height).toBe(178);
     expect(saved?.weight).toBe(72.5);
     expect(saved?.targetWeight).toBe(65);
+    expect(saved?.activityLevel).toBe('moderate');
   });
 
   it('拍照识别热量前检测 AI 模型状态，无可用模型时点拍照自动跳转到 API Key 配置页', async () => {
@@ -227,4 +230,33 @@ describe('wahaw v2.0 核心界面交互集成测试', () => {
     expect(backHandled).toBe(true);
     expect(useAppStore.getState().companionOpen).toBe(false);
   }, 30_000);
+
+  it('v2.2.1 经期暖护缓冲同步生效于热量环，支持 16+8 轻断食与存为常吃套餐 1 秒复记', async () => {
+    await seedDemoData();
+    await saveCycleSettings({
+      enabled: true,
+      cycleLength: 28,
+      periodLength: 5,
+      periodStarts: [todayStr()],
+    });
+    render(<App />);
+
+    expect(await screen.findByText('今日餐食记录')).toBeInTheDocument();
+    // 经期第 1 天：基础预算 1550 + 经期暖护缓冲 100 = 1650，且界面显示 (含+100)
+    expect(await screen.findByText(/目标 1650/)).toBeInTheDocument();
+    expect(screen.getByText(/\(含\+100\)/)).toBeInTheDocument();
+
+    // 16+8 轻断食一键开启并展示经期温柔提醒
+    expect(screen.getByText(/16:8 轻断食/)).toBeInTheDocument();
+    expect(screen.getByText(/经期暖护提醒/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /开始断食/i }));
+    expect(await screen.findByText(/消化吸收期/)).toBeInTheDocument();
+
+    // 将已有早餐存为常吃套餐
+    const savePresetBtns = screen.getAllByRole('button', { name: /存为常吃套餐/i });
+    fireEvent.click(savePresetBtns[0]);
+    expect(await screen.findByText('存为我的常吃套餐')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '保存常吃套餐' }));
+    expect(await screen.findByText(/已存为常吃套餐/)).toBeInTheDocument();
+  }, 20_000);
 });

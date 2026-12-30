@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import type { GoalType, Sex, UserProfile } from '../../domain/types';
+import type { ActivityLevel, GoalType, Sex, UserProfile } from '../../domain/types';
 import {
+  ACTIVITY_LEVELS,
   calcGoals,
   defaultProfile,
+  normalizeActivityLevel,
   round1,
   safeNum,
   sanitizeNumericDraft,
@@ -11,7 +13,7 @@ import {
 import { logWeight, saveProfile, seedDemoData } from '../../storage/db';
 import { todayStr } from '../../domain/nutrition/dateUtils';
 import { EggMascot } from '../../components/mascot/EggMascot';
-import { Button, SegmentedControl } from '../../components/ui/Primitives';
+import { Button, SegmentedControl, cn } from '../../components/ui/Primitives';
 import { useAppStore } from '../../store/useAppStore';
 
 export function OnboardingModal({
@@ -25,6 +27,9 @@ export function OnboardingModal({
   const initial = { ...defaultProfile(), ...profile };
   const [sex, setSex] = useState<Sex>(initial.sex);
   const [goalType, setGoalType] = useState<GoalType>(initial.goalType);
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
+    normalizeActivityLevel(initial.activityLevel),
+  );
   const [ageText, setAgeText] = useState(String(initial.age));
   const [heightText, setHeightText] = useState(String(initial.height));
   const [weightText, setWeightText] = useState(String(initial.weight));
@@ -35,6 +40,7 @@ export function OnboardingModal({
     ...initial,
     sex,
     goalType,
+    activityLevel,
     age: safeNum(ageText, initial.age),
     height: safeNum(heightText, initial.height),
     weight: safeNum(weightText, initial.weight),
@@ -70,6 +76,7 @@ export function OnboardingModal({
         ...initial,
         sex,
         goalType,
+        activityLevel,
         age,
         height,
         weight,
@@ -193,6 +200,31 @@ export function OnboardingModal({
                 className="num-display mt-0.5 w-full bg-transparent text-lg font-bold text-ink outline-none placeholder:text-muted/45"
               />
             </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-muted">日常活动量</label>
+            <div className="grid grid-cols-2 gap-2">
+              {ACTIVITY_LEVELS.map((opt) => {
+                const active = activityLevel === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setActivityLevel(opt.id)}
+                    className={cn(
+                      'rounded-2xl border px-3 py-2 text-left transition cursor-pointer',
+                      active
+                        ? 'border-avocado bg-avocado-soft/65 shadow-xs'
+                        : 'border-border/70 bg-surface-subtle/60 hover:bg-surface-subtle',
+                    )}
+                  >
+                    <div className="text-xs font-extrabold text-ink">{opt.label}</div>
+                    <div className="text-[10px] text-muted">{opt.shortDesc}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="rounded-2xl bg-avocado-soft/80 px-4 py-3.5 flex items-center justify-between">

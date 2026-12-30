@@ -6,10 +6,21 @@ import {
   clearAllData,
   db,
   exportV2Payload,
+  getBodyMeasurements,
+  getCycleSettings,
+  getFastingState,
+  getMealPresets,
+  getProfile,
+  getSavedRecipes,
   logWeight,
   restoreFromBackup,
+  saveBodyMeasurement,
+  saveCycleSettings,
+  saveFastingState,
+  saveMealPreset,
   savePhoto,
   saveProfile,
+  saveUserRecipe,
 } from '../../storage/db';
 
 describe('旧版 wahaw v1.x 无损迁移与 ZIP 含图完整备份', () => {
@@ -99,9 +110,48 @@ describe('旧版 wahaw v1.x 无损迁移与 ZIP 含图完整备份', () => {
     expect(bad.ok).toBe(false);
   });
 
-  it('Dexie 写入 -> 打包 .wahaw.zip（含照片）-> 清库 -> 完整无损还原', async () => {
-    await saveProfile({ height: 170, targetWeight: 58, setupDone: true });
+  it('Dexie 写入 -> 打包 .wahaw.zip（含照片/周期/围度/菜谱/常吃套餐/轻断食）-> 清库 -> 完整无损还原', async () => {
+    await saveProfile({ height: 170, targetWeight: 58, activityLevel: 'moderate', setupDone: true });
     await logWeight('2026-12-27', 61.2);
+    await saveCycleSettings({
+      enabled: true,
+      cycleLength: 29,
+      periodLength: 5,
+      periodStarts: ['2026-12-20'],
+    });
+    await saveBodyMeasurement({ date: '2026-12-27', waistCm: 67.5, hipCm: 92.0 });
+    await saveUserRecipe({
+      id: 'custom_r1',
+      name: '自制番茄鸡胸汤',
+      subtitle: '低卡高蛋白',
+      cookTimeMin: 10,
+      tool: '不粘锅',
+      difficulty: '超快手',
+      mealTags: ['午晚餐'],
+      ingredients: [{ name: '鸡胸肉', grams: 120, unitHint: '约1掌心' }],
+      seasonings: ['少许盐', '黑胡椒'],
+      steps: ['煮熟即可'],
+      fatLossTip: '少盐低油更轻盈',
+      isAiGenerated: true,
+    });
+    await saveMealPreset({
+      id: 'preset_1',
+      name: '快手减脂早餐',
+      defaultMeal: 'breakfast',
+      items: [{ name: '鸡蛋', foodId: 'egg', grams: 100, kcal: 144, p: 13.3, c: 2.8, f: 8.8 }],
+      totalKcal: 144,
+      totalP: 13.3,
+      totalC: 2.8,
+      totalF: 8.8,
+      useCount: 2,
+      createdAt: 1700000000000,
+    });
+    await saveFastingState({
+      enabled: true,
+      planId: '14_10',
+      activeStartTime: 1700000000000,
+      history: [],
+    });
     const fakePhotoUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
     await savePhoto({
       id: 'p999abc',
@@ -128,6 +178,7 @@ describe('旧版 wahaw v1.x 无损迁移与 ZIP 含图完整备份', () => {
     });
 
     const { payload, photos } = await exportV2Payload();
+    expect(payload.appVersion).not.toBe('2.1.0');
     const zipBytes = buildZipBackup(payload, photos);
     expect(zipBytes.byteLength).toBeGreaterThan(100);
 
@@ -147,5 +198,11 @@ describe('旧版 wahaw v1.x 无损迁移与 ZIP 含图完整备份', () => {
     expect(await db.weights.count()).toBe(1);
     expect(await db.photos.count()).toBe(1);
     expect((await db.photos.get('p999abc'))?.dataUrl).toBe(fakePhotoUrl);
+    expect((await getProfile()).activityLevel).toBe('moderate');
+    expect((await getCycleSettings('female')).periodStarts).toEqual(['2026-12-20']);
+    expect((await getBodyMeasurements())[0]?.waistCm).toBe(67.5);
+    expect((await getSavedRecipes())[0]?.id).toBe('custom_r1');
+    expect((await getMealPresets())[0]?.name).toBe('快手减脂早餐');
+    expect((await getFastingState()).planId).toBe('14_10');
   });
 });

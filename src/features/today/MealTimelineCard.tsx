@@ -1,5 +1,5 @@
-import { Apple, Camera, Copy, Moon, Plus, Sparkles, Sun, Sunrise } from 'lucide-react';
-import type { MealEntry, MealKey, MealMeta, PhotoRecord } from '../../domain/types';
+import { Apple, BookmarkPlus, Camera, Copy, Moon, Plus, Sparkles, Sun, Sunrise } from 'lucide-react';
+import type { MealEntry, MealKey, MealMeta, MealPreset, PhotoRecord } from '../../domain/types';
 import { sumNutrients } from '../../domain/nutrition/calculator';
 import { Badge, Card, cn } from '../../components/ui/Primitives';
 
@@ -23,9 +23,12 @@ interface MealTimelineCardProps {
   items: MealEntry[];
   photoMap: ReadonlyMap<string, PhotoRecord>;
   yesterdayCount: number;
+  quickPresets?: ReadonlyArray<MealPreset>;
   onAddSearch: (meal: MealKey) => void;
   onAddSnap: (meal: MealKey) => void;
   onCopyYesterday: (meal: MealKey) => void;
+  onSaveAsPreset?: (meal: MealKey) => void;
+  onApplyPreset?: (preset: MealPreset, meal: MealKey) => void;
   onEditEntry: (entry: MealEntry) => void;
   onPreviewPhoto: (src: string, caption: string) => void;
 }
@@ -36,9 +39,12 @@ export function MealTimelineCard({
   items,
   photoMap,
   yesterdayCount,
+  quickPresets = [],
   onAddSearch,
   onAddSnap,
   onCopyYesterday,
+  onSaveAsPreset,
+  onApplyPreset,
   onEditEntry,
   onPreviewPhoto,
 }: MealTimelineCardProps) {
@@ -114,81 +120,117 @@ export function MealTimelineCard({
 
       {/* 餐次记录列表 */}
       {items.length > 0 ? (
-        <ul className="mt-3 divide-y divide-border/70">
-          {items.map((entry) => {
-            const photo = entry.photoId ? photoMap.get(entry.photoId) : undefined;
-            return (
-              <li key={entry.id} className="py-2.5 first:pt-1 last:pb-0">
-                <div className="flex items-center gap-3">
-                  {photo && (
+        <div className="mt-3 space-y-2">
+          <ul className="divide-y divide-border/70">
+            {items.map((entry) => {
+              const photo = entry.photoId ? photoMap.get(entry.photoId) : undefined;
+              return (
+                <li key={entry.id} className="py-2.5 first:pt-1 last:pb-0">
+                  <div className="flex items-center gap-3">
+                    {photo && (
+                      <button
+                        type="button"
+                        onClick={() => onPreviewPhoto(photo.dataUrl, `${entry.name} · ${Math.round(entry.kcal)} 大卡`)}
+                        className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-surface-subtle ring-1 ring-border cursor-pointer hover:opacity-90 transition"
+                        aria-label={`查看大图：${entry.name}`}
+                      >
+                        <img
+                          src={photo.thumbDataUrl || photo.dataUrl}
+                          alt={entry.name}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => onPreviewPhoto(photo.dataUrl, `${entry.name} · ${Math.round(entry.kcal)} 大卡`)}
-                      className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-surface-subtle ring-1 ring-border cursor-pointer hover:opacity-90 transition"
-                      aria-label={`查看大图：${entry.name}`}
+                      onClick={() => onEditEntry(entry)}
+                      className="flex flex-1 min-w-0 items-center justify-between gap-2 text-left rounded-xl py-1 px-1.5 -mx-1.5 hover:bg-surface-subtle/80 transition cursor-pointer"
                     >
-                      <img
-                        src={photo.thumbDataUrl || photo.dataUrl}
-                        alt={entry.name}
-                        className="h-full w-full object-cover"
-                      />
-                    </button>
-                  )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-semibold text-ink truncate">
+                            {entry.name}
+                          </span>
+                          {entry.entrySource === 'ai-photo' && (
+                            <Badge tone="yolk" className="py-0 px-1.5 text-[10px]">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              AI 拆解
+                            </Badge>
+                          )}
+                          {entry.entrySource === 'barcode' && (
+                            <Badge tone="blue" className="py-0 px-1.5 text-[10px]">
+                              条码
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-xs text-muted">
+                          {entry.grams} 克
+                          {entry.aiMeta
+                            ? ` · 约 ${entry.aiMeta.minKcal}–${entry.aiMeta.maxKcal} 大卡（${entry.aiMeta.ingredients.length}项食材）`
+                            : ` · 蛋${entry.p} 碳${entry.c} 脂${entry.f}`}
+                        </div>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onEditEntry(entry)}
-                    className="flex flex-1 min-w-0 items-center justify-between gap-2 text-left rounded-xl py-1 px-1.5 -mx-1.5 hover:bg-surface-subtle/80 transition cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-sm font-semibold text-ink truncate">
-                          {entry.name}
+                      <div className="text-right shrink-0">
+                        <span className="num-display text-base font-bold text-ink">
+                          {Math.round(entry.kcal)}
                         </span>
-                        {entry.entrySource === 'ai-photo' && (
-                          <Badge tone="yolk" className="py-0 px-1.5 text-[10px]">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            AI 拆解
-                          </Badge>
-                        )}
-                        {entry.entrySource === 'barcode' && (
-                          <Badge tone="blue" className="py-0 px-1.5 text-[10px]">
-                            条码
-                          </Badge>
-                        )}
+                        <span className="ml-0.5 text-[11px] text-muted">大卡</span>
                       </div>
-                      <div className="mt-0.5 text-xs text-muted">
-                        {entry.grams} 克
-                        {entry.aiMeta
-                          ? ` · 约 ${entry.aiMeta.minKcal}–${entry.aiMeta.maxKcal} 大卡（${entry.aiMeta.ingredients.length}项食材）`
-                          : ` · 蛋${entry.p} 碳${entry.c} 脂${entry.f}`}
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span className="num-display text-base font-bold text-ink">
-                        {Math.round(entry.kcal)}
-                      </span>
-                      <span className="ml-0.5 text-[11px] text-muted">大卡</span>
-                    </div>
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {onSaveAsPreset && (
+            <div className="flex justify-end pt-1 border-t border-border/50">
+              <button
+                type="button"
+                onClick={() => onSaveAsPreset(meta.key)}
+                className="inline-flex items-center gap-1 rounded-full bg-surface-subtle px-2.5 py-1 text-[11px] font-semibold text-avocado hover:bg-avocado-soft/70 transition cursor-pointer"
+              >
+                <BookmarkPlus className="h-3 w-3" />
+                存为常吃套餐
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
-        yesterdayCount > 0 && (
-          <div className="mt-3 flex items-center justify-between rounded-2xl bg-surface-subtle/60 px-3 py-2 text-xs text-muted">
-            <span>昨天{meta.name}记了 {yesterdayCount} 项</span>
-            <button
-              type="button"
-              onClick={() => onCopyYesterday(meta.key)}
-              className="inline-flex items-center gap-1 font-semibold text-avocado hover:underline cursor-pointer"
-            >
-              <Copy className="h-3 w-3" />
-              一键复制
-            </button>
+        (yesterdayCount > 0 || quickPresets.length > 0) && (
+          <div className="mt-3 space-y-2">
+            {yesterdayCount > 0 && (
+              <div className="flex items-center justify-between rounded-2xl bg-surface-subtle/60 px-3 py-2 text-xs text-muted">
+                <span>昨天{meta.name}记了 {yesterdayCount} 项</span>
+                <button
+                  type="button"
+                  onClick={() => onCopyYesterday(meta.key)}
+                  className="inline-flex items-center gap-1 font-semibold text-avocado hover:underline cursor-pointer"
+                >
+                  <Copy className="h-3 w-3" />
+                  一键复制
+                </button>
+              </div>
+            )}
+            {quickPresets.length > 0 && onApplyPreset && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickPresets.slice(0, 2).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onApplyPreset(preset, meta.key)}
+                    className="inline-flex items-center gap-1 rounded-full border border-avocado/25 bg-avocado-soft/45 px-3 py-1 text-[11px] font-semibold text-avocado hover:bg-avocado-soft transition cursor-pointer max-w-full"
+                  >
+                    <Plus className="h-3 w-3 shrink-0" />
+                    <span className="truncate">常吃：{preset.name}</span>
+                    <span className="num-display opacity-80 shrink-0">
+                      {Math.round(preset.totalKcal)}卡
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )
       )}

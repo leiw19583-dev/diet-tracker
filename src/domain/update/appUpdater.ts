@@ -97,7 +97,7 @@ export function formatBytesMB(bytes: number): string {
 
 export function getInstalledAppVersion(): { versionName: string; versionCode: number } {
   const fallbackName =
-    typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '2.2.0';
+    typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '2.2.1';
   try {
     const raw = window.WahawNative?.getAppVersion?.();
     if (raw) {
